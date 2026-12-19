@@ -1,0 +1,72 @@
+{
+  "name": "jh-formation",
+  "productName": "JH Formation",
+  "version": "1.1.0",
+  "description": "Gestion de formation : émargement, avis, documents, BPF, Qualiopi",
+  "author": "JH Formation",
+  "main": "main.js",
+  "license": "UNLICENSED",
+  "private": true,
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "jspdf": "^2.5.1",
+    "qrcode-generator": "^2.0.4"
+  },
+  "scripts": {
+    "build": "node build.js",
+    "start": "node build.js && electron .",
+    "dist": "node build.js && electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.jhformation.gestion",
+    "productName": "JH Formation",
+    "directories": {
+      "output": "dist",
+      "buildResources": "."
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**",
+      "seed.json",
+      "icon.png",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.ico",
+      "signAndEditExecutable": false
+    },
+    "electronVersion": "45.8.2",
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "JH Formation",
+      "artifactName": "JH-Formation-Installateur-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "releaseType": "release"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

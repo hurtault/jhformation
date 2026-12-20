@@ -5,7 +5,7 @@ const path = require('path');
 
 const REPO_RE = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
 const RELAY_RE = /^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[\w-]+\/exec$/;
-const COLS = ['sessions', 'stagiaires', 'emargements', 'avis', 'settings', 'catalogue', 'reclamations', 'actions'];
+const COLS = ['sessions', 'stagiaires', 'emargements', 'avis', 'settings', 'catalogue', 'reclamations', 'actions', 'desinfections'];
 const ROOT = process.env.JH_DATA_DIR || path.join(app.getPath('documents'), 'JH Formation');
 const DIR_DATA = path.join(ROOT, 'donnees');
 const DIR_DOCS = path.join(ROOT, 'Documents');

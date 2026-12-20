@@ -123,7 +123,7 @@ td.abs{color:var(--bad);font-size:.78rem;font-weight:600}
 .x{appearance:none;border:0;background:var(--bg);width:40px;height:40px;border-radius:50%;font-size:1.4rem;line-height:1;cursor:pointer;color:var(--muted)}
 .field{display:grid;gap:6px}
 .field>label,.field>.lbl{font-weight:600;font-size:.92rem}
-input[type=text],input[type=email],input[type=date],select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+input[type=text],input[type=email],input[type=date],input[type=number],select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 textarea{min-height:90px;resize:vertical}
 .two{display:grid;gap:12px;grid-template-columns:1fr 1fr}
 @media (max-width:520px){.two{grid-template-columns:1fr}}
@@ -206,10 +206,10 @@ function weekdaysBetween(a,b){
 }
 
 /* ---------- État ---------- */
-const S={db:null,dl:null,sessions:[],stagiaires:[],emargements:[],avis:[],settings:[],catalogue:[],reclamations:[],actions:[],catView:false,qual:false,desk:(window.jhDesk||null),
-  loaded:{sessions:false,stagiaires:false,emargements:false,avis:false,settings:false,catalogue:false,reclamations:false,actions:false},err:null,slow:false,
-  sid:null,tab:'stagiaires',day:null,per:'matin',emView:'slot',docType:'convocation',bpf:false,suivi:false,year:new Date().getFullYear()};
-const COLS=['sessions','stagiaires','emargements','avis','settings','catalogue','reclamations','actions'];
+const S={db:null,dl:null,sessions:[],stagiaires:[],emargements:[],avis:[],settings:[],catalogue:[],reclamations:[],actions:[],desinfections:[],catView:false,qual:false,desk:(window.jhDesk||null),
+  loaded:{sessions:false,stagiaires:false,emargements:false,avis:false,settings:false,catalogue:false,reclamations:false,actions:false,desinfections:false},err:null,slow:false,
+  sid:null,tab:'stagiaires',day:null,per:'matin',emView:'slot',docType:'convocation',bpf:false,suivi:false,des:false,year:new Date().getFullYear()};
+const COLS=['sessions','stagiaires','emargements','avis','settings','catalogue','reclamations','actions','desinfections'];
 const CRIT=[
   ['objectifs',"Les objectifs de la formation ont été atteints"],
   ['contenu',"Le contenu répond à mes attentes et à mon métier"],
@@ -397,7 +397,7 @@ async function boot(saved){
   });
 }
 function applyRoute(forced){
-  S.bpf=location.hash==='#bpf';S.suivi=location.hash==='#suivi';S.catView=location.hash==='#catalogue';S.qual=location.hash==='#qualite';
+  S.bpf=location.hash==='#bpf';S.suivi=location.hash==='#suivi';S.catView=location.hash==='#catalogue';S.qual=location.hash==='#qualite';S.des=location.hash==='#desinfection';
   const m=/^#s-([a-z0-9]+)$/.exec(location.hash||'');
   const sid=forced!==undefined&&forced!==null?forced:(m?m[1]:null);
   if(sid!==S.sid){S.sid=sid||null;S.day=null;}
@@ -405,7 +405,7 @@ function applyRoute(forced){
 window.addEventListener('hashchange',()=>{applyRoute(null);render();});
 function go(sid){
   location.hash=sid?'s-'+sid:'';
-  S.bpf=false;S.suivi=false;S.catView=false;S.qual=false;S.sid=sid||null;S.day=null;S.tab='stagiaires';S.emView='slot';render();window.scrollTo(0,0);
+  S.bpf=false;S.suivi=false;S.catView=false;S.qual=false;S.des=false;S.sid=sid||null;S.day=null;S.tab='stagiaires';S.emView='slot';render();window.scrollTo(0,0);
 }
 
 /* ---------- Vues communes ---------- */
@@ -438,6 +438,7 @@ function viewHome(){
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openSuivi()},'Suivi et CA'),
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openBpf()},'Rapport BPF'),
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openQual()},'Qualité'),
+        h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openDes()},'Désinfection'),
         S.desk&&relayOn()?h('button',{type:'button',class:'btn',disabled:TT.sync.busy,onclick:()=>relaySync(true),title:TT.sync.err||(TT.sync.ts?'Dernière synchronisation : '+fmtTs(TT.sync.ts):'')},TT.sync.busy?'Synchronisation…':'Récupérer les réponses'):null,
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>settingsForm()},'Paramètres'),
         h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:()=>sessionForm()},'+ Nouvelle session'))),
@@ -1254,7 +1255,146 @@ function stSummary(s){
     ['Commentaire',s.commentaire||'–']]));
   return box;
 }
-function openSuivi(){location.hash='suivi';S.suivi=true;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;render();window.scrollTo(0,0);}
+
+/* ---- Registre de désinfection (matériel de secourisme) ---- */
+const DES_ZONES=[['poumon','Voies respiratoires changées'],['peau','Mannequins nettoyés'],['visage','Peaux de visage nettoyées']];
+const DES_AGE=[['A','Adulte'],['E','Enfant'],['N','Nourrisson']];
+const DES_PROD=['Javel','Eau savonneuse + lingette','Lingette','Autre produit (voir observations)'];
+const desCount=(x,z)=>DES_AGE.reduce((t,a)=>t+(+x[z+a[0]]||0),0);
+const desLine=x=>{
+  const out=DES_ZONES.map(z=>{
+    const parts=DES_AGE.filter(a=>+x[z[0]+a[0]]>0).map(a=>x[z[0]+a[0]]+' '+a[1].toLowerCase());
+    return parts.length?z[1]+' : '+parts.join(', '):null;
+  }).filter(Boolean);
+  if(x.vetements)out.push('Vêtements nettoyés');
+  return out.join(' · ')||'Aucun détail';
+};
+function openDes(){location.hash='desinfection';S.des=true;S.suivi=false;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;render();window.scrollTo(0,0);}
+function desForm(existing){
+  const x=existing||{};
+  const last=[...S.desinfections].sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]||{};
+  const iD=h('input',{type:'date',id:'d-date',value:x.date||todayIso()});
+  const iSess=h('select',{id:'d-sess'},h('option',{value:''},'Aucune session précise'),
+    [...S.sessions].filter(s=>!s.soustraitance).sort((a,b)=>String(b.debut||'').localeCompare(String(a.debut||''))).map(s=>h('option',{value:s.id},(s.titre||'Session')+' ('+fmt(s.debut,{day:'numeric',month:'short',year:'numeric'})+')')));
+  iSess.value=x.sessionId||'';
+  const iProd=h('select',{id:'d-prod'},h('option',{value:''},'Non précisé'),DES_PROD.map(p=>h('option',{value:p},p)));
+  iProd.value=x.produit!=null?x.produit:(last.produit||'');
+  const num={};
+  DES_ZONES.forEach(z=>DES_AGE.forEach(a=>{num[z[0]+a[0]]=h('input',{type:'number',min:'0',step:'1',inputmode:'numeric',id:'d-'+z[0]+a[0],'aria-label':z[1]+' : '+a[1].toLowerCase(),value:x[z[0]+a[0]]!=null?String(x[z[0]+a[0]]):'',placeholder:'0',style:'min-width:0;width:100%'});}));
+  const grid=z=>h('div',{class:'field'},h('label',{},z[1]),
+    h('div',{style:'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px'},DES_AGE.map(a=>h('div',{style:'min-width:0'},h('span',{class:'small muted'},a[1]),num[z[0]+a[0]]))));
+  const iVet=h('select',{id:'d-vet'},h('option',{value:''},'Non'),h('option',{value:'1'},'Oui'));iVet.value=x.vetements?'1':'';
+  const iObs=h('textarea',{id:'d-obs',rows:'3',placeholder:'Facultatif : mannequin abîmé, produit utilisé, remplacement de matériel…'},x.observations||'');
+  const err=h('p',{class:'small',style:'color:var(--bad)',role:'alert'});
+  let m;
+  const save=h('button',{type:'button',class:'btn primary'},existing?'Enregistrer':'Ajouter au registre');
+  save.addEventListener('click',async()=>{
+    if(!iD.value){err.textContent='Indiquez la date.';return;}
+    const rec={};let tot=0;
+    DES_ZONES.forEach(z=>DES_AGE.forEach(a=>{const v=parseInt(num[z[0]+a[0]].value,10);if(v>0){rec[z[0]+a[0]]=v;tot+=v;}}));
+    if(!tot&&!iVet.value&&!iObs.value.trim()){err.textContent='Indiquez ce qui a été changé ou nettoyé.';return;}
+    save.disabled=true;
+    const id=existing?existing.id:uid();
+    const base=Object.assign({},x);DES_ZONES.forEach(z=>DES_AGE.forEach(a=>{delete base[z[0]+a[0]];}));
+    try{
+      await put('desinfections/'+id,Object.assign(base,rec,{date:iD.value,sessionId:iSess.value,produit:iProd.value,vetements:!!iVet.value,observations:iObs.value.trim(),createdAt:x.createdAt||Date.now()}));
+      m.close();toast('Registre mis à jour');
+    }catch(e){save.disabled=false;}
+  });
+  const left=[];
+  if(existing)left.push(h('button',{type:'button',class:'btn danger',onclick:async()=>{if(!await confirmBox('Supprimer cette ligne du registre ?'))return;try{await del('desinfections/'+existing.id);m.close();}catch(e){}}},'Supprimer'));
+  m=modal(existing?'Désinfection du '+fmt(x.date,{day:'numeric',month:'long',year:'numeric'}):'Nouvelle désinfection',h('div',{class:'grid'},
+    h('p',{class:'small muted'},"Indiquez le nombre d'éléments changés ou nettoyés après la session. Laissez vide ce qui n'a pas été fait."),
+    h('div',{class:'two'},field('Date',iD,null,'d-date'),field('Session',iSess,null,'d-sess')),
+    field('Produit utilisé',iProd,null,'d-prod'),
+    DES_ZONES.map(grid),
+    field('Vêtements des mannequins nettoyés',iVet,null,'d-vet'),
+    field('Observations',iObs,null,'d-obs'),
+    err,h('div',{class:'actions'},h('span',{class:'grow'},left),h('button',{type:'button',class:'btn',onclick:()=>m.close()},'Annuler'),save)));
+}
+function exportDesCsv(y){
+  const q=v=>{v=String(v==null?'':v).replace(/\r?\n/g,' ');return /[;"]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  const list=S.desinfections.filter(x=>String(x.date).slice(0,4)===String(y)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const head=['Date','Session','Produit'];DES_ZONES.forEach(z=>DES_AGE.forEach(a=>head.push(z[1]+' : '+a[1])));head.push('Vêtements nettoyés','Observations');
+  const rows=[head];
+  list.forEach(x=>{const s=sessOf(x.sessionId);const r=[x.date,s?s.titre:'',x.produit||''];DES_ZONES.forEach(z=>DES_AGE.forEach(a=>r.push(x[z[0]+a[0]]||'')));r.push(x.vetements?'Oui':'Non',x.observations||'');rows.push(r);});
+  S.dl.save({filename:'Registre desinfection '+y+'.csv',data:'\ufeff'+rows.map(a=>a.map(q).join(';')).join('\r\n')})
+    .then(()=>toast('Registre exporté'),e=>{if(!e||e.code!=='declined')toast("L'export n'a pas pu aboutir.");});
+}
+async function exportDesPdf(y){
+  if(!window.jspdf||!window.jspdf.jsPDF){toast("Le module PDF n'est pas encore chargé. Réessayez dans un instant.");return;}
+  if(!S.dl){toast('Le téléchargement est indisponible dans cette vue.');return;}
+  const list=S.desinfections.filter(x=>String(x.date).slice(0,4)===String(y)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  if(!list.length){toast('Aucune désinfection à exporter pour '+y+'.');return;}
+  const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  const PW=297,PH=210,M=10,T=(t,x,yy,o)=>doc.text(String(t),x,yy,o);
+  const cols=[24,56,36,31,31,31,18,50],head=['Date','Session','Produit','Voies respiratoires changées','Mannequins nettoyés','Peaux de visage nettoyées','Vêtements','Observations'];
+  const zone=(x,z)=>DES_AGE.filter(a=>+x[z+a[0]]>0).map(a=>x[z+a[0]]+' '+a[1].toLowerCase()).join(', ')||'-';
+  const withOf=[...S.sessions].reverse().find(s=>s.of);
+  let yy=0;
+  const top=()=>{
+    brandRight(doc,withOf||{},PW-M,7,15);
+    doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(31,78,140);T('REGISTRE DE DÉSINFECTION DU MATÉRIEL DE SECOURISME '+y,M,15);
+    doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(60);
+    T((cfg().formateur?'Formateur : '+cfg().formateur+' · ':'')+list.length+' désinfection'+(list.length>1?'s':'')+' enregistrée'+(list.length>1?'s':''),M,21);
+    yy=27;
+  };
+  const hdr=()=>{
+    let x=M;doc.setDrawColor(120);doc.setLineWidth(.2);doc.setFillColor(229,237,248);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(20);
+    const lines=head.map((c,i)=>doc.splitTextToSize(c,cols[i]-3));const h=Math.max(...lines.map(l=>l.length))*3.6+3;
+    cols.forEach((w,i)=>{doc.setFillColor(229,237,248);doc.rect(x,yy,w,h,'FD');lines[i].forEach((l,k)=>T(l,x+1.5,yy+4.4+k*3.6));x+=w;});
+    yy+=h;
+  };
+  top();hdr();
+  list.forEach(r=>{
+    const s=sessOf(r.sessionId);
+    const cells=[fmt(r.date,{day:'2-digit',month:'2-digit',year:'numeric'}),s?s.titre:'',r.produit||'',zone(r,'poumon'),zone(r,'peau'),zone(r,'visage'),r.vetements?'Oui':'Non',r.observations||''];
+    doc.setFont('helvetica','normal');doc.setFontSize(8);
+    const lines=cells.map((c,i)=>doc.splitTextToSize(String(c),cols[i]-3).slice(0,4));
+    const h=Math.max(...lines.map(l=>l.length),1)*3.6+3;
+    if(yy+h>PH-14){doc.addPage();top();hdr();doc.setFont('helvetica','normal');doc.setFontSize(8);}
+    let x=M;doc.setDrawColor(150);doc.setTextColor(20);
+    cols.forEach((w,i)=>{doc.rect(x,yy,w,h);lines[i].forEach((l,k)=>T(l,x+1.5,yy+4.4+k*3.6));x+=w;});
+    yy+=h;
+  });
+  const n=doc.getNumberOfPages();
+  for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(110);
+    T('Document généré le '+new Date().toLocaleDateString('fr-FR')+'.',M,PH-7);T('Page '+i+' / '+n,PW-M,PH-7,{align:'right'});}
+  try{await S.dl.save({filename:'Registre desinfection '+y+'.pdf',data:doc.output('arraybuffer')});toast('Registre prêt');}
+  catch(e){if(!e||e.code!=='declined')toast("Le téléchargement n'a pas pu aboutir.");}
+}
+function viewDes(){
+  const years=new Set([new Date().getFullYear()]);
+  S.desinfections.forEach(x=>{if(x.date)years.add(+String(x.date).slice(0,4));});
+  const sel=h('select',{id:'ds-year','aria-label':'Année',style:'width:auto;min-width:110px'},[...years].sort((a,b)=>b-a).map(y=>h('option',{value:String(y)},String(y))));
+  sel.value=String(S.year);sel.addEventListener('change',()=>{S.year=+sel.value;render();});
+  const list=S.desinfections.filter(x=>String(x.date).slice(0,4)===String(S.year)).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const main=h('main',{class:'wrap'},topbar(true),statusNotice(),
+    h('div',{class:'headrow'},h('div',{},h('h1',{},'Registre de désinfection'),h('p',{class:'muted small'},'Trace du nettoyage du matériel de secourisme : voies respiratoires, mannequins, peaux de visage et vêtements.')),sel),
+    h('div',{class:'toolbar'},
+      h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:()=>desForm()},'+ Nouvelle désinfection'),
+      h('button',{type:'button',class:'btn',disabled:!S.dl||!list.length,onclick:()=>exportDesPdf(S.year)},'Exporter le registre (PDF)'),
+      h('button',{type:'button',class:'btn',disabled:!S.dl||!list.length,onclick:()=>exportDesCsv(S.year)},'Exporter pour Excel (CSV)')));
+  if(!S.loaded.desinfections&&!S.err){main.append(h('p',{class:'muted'},'Chargement…'));return main;}
+  if(!list.length){main.append(h('div',{class:'card empty'},h('h3',{},'Aucune désinfection en '+S.year),h('p',{},'Après chaque session de secourisme, ajoutez une ligne : ce qui a été changé ou nettoyé, et avec quel produit.'),
+    h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:()=>desForm()},'Ajouter une désinfection')));return main;}
+  const tot=z=>list.reduce((t,x)=>t+desCount(x,z),0);
+  main.append(h('div',{class:'stats'},
+    h('div',{class:'card stat'},h('b',{},String(list.length)),h('span',{},'désinfection'+(list.length>1?'s':''))),
+    h('div',{class:'card stat'},h('b',{},String(tot('poumon'))),h('span',{},'voies respiratoires changées')),
+    h('div',{class:'card stat'},h('b',{},String(tot('peau'))),h('span',{},'mannequins nettoyés')),
+    h('div',{class:'card stat'},h('b',{},String(tot('visage'))),h('span',{},'peaux de visage nettoyées'))));
+  const l=h('div',{class:'list',style:'margin-top:16px'});
+  list.forEach(x=>{const s=sessOf(x.sessionId);
+    l.append(h('button',{type:'button',class:'row',style:'grid-template-columns:1fr auto',onclick:()=>desForm(x)},
+      h('div',{class:'who'},h('b',{},fmt(x.date,{weekday:'short',day:'numeric',month:'long'})+(s?' · '+s.titre:'')),
+        h('span',{class:'small muted'},desLine(x)+(x.produit?' · '+x.produit:''))),
+      x.observations?h('span',{class:'pill warn'},'Observation'):null));});
+  main.append(l);
+  return main;
+}
+
+function openSuivi(){location.hash='suivi';S.des=false;S.suivi=true;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;render();window.scrollTo(0,0);}
 function viewSuivi(){
   const years=new Set([new Date().getFullYear()]);
   S.sessions.forEach(s=>(s.jours||[]).forEach(j=>years.add(+j.slice(0,4))));
@@ -1326,7 +1466,7 @@ function exportSuiviCsv(y){
 const PUB={salaries:"Salariés d'employeurs privés",agents:'Agents du secteur public',demandeurs:"Demandeurs d'emploi",particuliers:'Particuliers à leurs frais',autres:'Autres publics'};
 const ORI={entreprise:'Entreprises (formation de leurs salariés)',opco:'OPCO',organisme:'Autres organismes de formation (sous-traitance)',public:'Pouvoirs publics et collectivités',particulier:'Particuliers',autre:'Autres'};
 const eur=x=>(x||0).toLocaleString('fr-FR',{style:'currency',currency:'EUR'}).replace(/[\u202f\u00a0]/g,' ');
-function openBpf(){location.hash='bpf';S.suivi=false;S.bpf=true;S.sid=null;render();window.scrollTo(0,0);}
+function openBpf(){location.hash='bpf';S.des=false;S.suivi=false;S.bpf=true;S.sid=null;render();window.scrollTo(0,0);}
 function bpfCompute(y){
   const Y=String(y),rows=[],pub={},ori={},frm={},ids=new Set();
   const tot={n:0,st:0,hs:0,hd:0,mt:0,miss:0};
@@ -1572,7 +1712,7 @@ function settingsForm(){
 }
 
 /* ---------- Catalogue ---------- */
-function openCat(){location.hash='catalogue';S.catView=true;S.suivi=false;S.bpf=false;S.sid=null;render();window.scrollTo(0,0);}
+function openCat(){location.hash='catalogue';S.des=false;S.catView=true;S.suivi=false;S.bpf=false;S.sid=null;render();window.scrollTo(0,0);}
 function catForm(existing){
   const c=existing||{};
   const mk=(id,v,ph)=>h('input',{type:'text',id,value:v||'',placeholder:ph||''});
@@ -1976,7 +2116,7 @@ function riskForm(existing){
 }
 
 /* ---- Vue Qualité ---- */
-function openQual(){location.hash='qualite';S.qual=true;S.suivi=false;S.bpf=false;S.catView=false;S.sid=null;render();window.scrollTo(0,0);}
+function openQual(){location.hash='qualite';S.des=false;S.qual=true;S.suivi=false;S.bpf=false;S.catView=false;S.sid=null;render();window.scrollTo(0,0);}
 function viewQual(){
   const years=new Set([new Date().getFullYear()]);
   S.sessions.forEach(s=>(s.jours||[]).forEach(j=>years.add(+j.slice(0,4))));
@@ -2239,7 +2379,7 @@ async function exportQrPdf(s,q,rec){
 /* ---------- Rendu ---------- */
 function render(){
   const y=window.scrollY;
-  $('#app').replaceChildren(S.qual?viewQual():S.suivi?viewSuivi():S.bpf?viewBpf():S.catView?viewCat():S.sid?viewSession():viewHome());
+  $('#app').replaceChildren(S.des?viewDes():S.qual?viewQual():S.suivi?viewSuivi():S.bpf?viewBpf():S.catView?viewCat():S.sid?viewSession():viewHome());
   if(y)window.scrollTo(0,y);
 }
 const hot=window.claude&&window.claude.hot;

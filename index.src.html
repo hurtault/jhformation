@@ -208,7 +208,7 @@ function weekdaysBetween(a,b){
 /* ---------- État ---------- */
 const S={db:null,dl:null,sessions:[],stagiaires:[],emargements:[],avis:[],settings:[],catalogue:[],reclamations:[],actions:[],catView:false,qual:false,desk:(window.jhDesk||null),
   loaded:{sessions:false,stagiaires:false,emargements:false,avis:false,settings:false,catalogue:false,reclamations:false,actions:false},err:null,slow:false,
-  sid:null,tab:'stagiaires',day:null,per:'matin',emView:'slot',docType:'convocation',bpf:false,year:new Date().getFullYear()};
+  sid:null,tab:'stagiaires',day:null,per:'matin',emView:'slot',docType:'convocation',bpf:false,suivi:false,year:new Date().getFullYear()};
 const COLS=['sessions','stagiaires','emargements','avis','settings','catalogue','reclamations','actions'];
 const CRIT=[
   ['objectifs',"Les objectifs de la formation ont été atteints"],
@@ -397,7 +397,7 @@ async function boot(saved){
   });
 }
 function applyRoute(forced){
-  S.bpf=location.hash==='#bpf';S.catView=location.hash==='#catalogue';S.qual=location.hash==='#qualite';
+  S.bpf=location.hash==='#bpf';S.suivi=location.hash==='#suivi';S.catView=location.hash==='#catalogue';S.qual=location.hash==='#qualite';
   const m=/^#s-([a-z0-9]+)$/.exec(location.hash||'');
   const sid=forced!==undefined&&forced!==null?forced:(m?m[1]:null);
   if(sid!==S.sid){S.sid=sid||null;S.day=null;}
@@ -405,7 +405,7 @@ function applyRoute(forced){
 window.addEventListener('hashchange',()=>{applyRoute(null);render();});
 function go(sid){
   location.hash=sid?'s-'+sid:'';
-  S.bpf=false;S.catView=false;S.qual=false;S.sid=sid||null;S.day=null;S.tab='stagiaires';S.emView='slot';render();window.scrollTo(0,0);
+  S.bpf=false;S.suivi=false;S.catView=false;S.qual=false;S.sid=sid||null;S.day=null;S.tab='stagiaires';S.emView='slot';render();window.scrollTo(0,0);
 }
 
 /* ---------- Vues communes ---------- */
@@ -435,6 +435,7 @@ function viewHome(){
     h('div',{class:'headrow'},h('h1',{},'Mes sessions'),
       h('div',{class:'toolbar',style:'margin:0'},
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openCat()},'Catalogue'),
+        h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openSuivi()},'Suivi et CA'),
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openBpf()},'Rapport BPF'),
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openQual()},'Qualité'),
         S.desk&&relayOn()?h('button',{type:'button',class:'btn',disabled:TT.sync.busy,onclick:()=>relaySync(true),title:TT.sync.err||(TT.sync.ts?'Dernière synchronisation : '+fmtTs(TT.sync.ts):'')},TT.sync.busy?'Synchronisation…':'Récupérer les réponses'):null,
@@ -456,7 +457,9 @@ function viewHome(){
       h('div',{class:'meta'},
         h('span',{},s.debut?(s.debut===s.fin?fmt(s.debut,{day:'numeric',month:'long',year:'numeric'}):'Du '+fmt(s.debut,{day:'numeric',month:'short'})+' au '+fmt(s.fin,{day:'numeric',month:'short',year:'numeric'})):''),
         s.lieu?h('span',{},s.lieu):null,
-        h('span',{},st.n+' stagiaire'+(st.n>1?'s':'')),
+        h('span',{},nbStag(s)+' stagiaire'+(nbStag(s)>1?'s':'')),
+        s.soustraitance?h('span',{},'Sous-traitance'):null,
+        s.montant?h('span',{},eur(montantOf(s))):null,
         h('span',{},st.avis+' avis')),
       st.expected?h('div',{},h('div',{class:'meter','aria-hidden':'true'},h('i',{style:'width:'+Math.round(p*100)+'%'})),
         h('p',{class:'small muted',style:'margin-top:4px'},'Émargement : '+st.signed+' signature'+(st.signed>1?'s':'')+' sur '+st.expected+' attendues')):null));
@@ -486,6 +489,7 @@ function sessionForm(existing,preset){
   const iOri=mkSel('f-ori',ORI,s.origine||(last&&last.origine));
   const iMt=h('input',{type:'text',id:'f-mt',value:s.montant||'',placeholder:'Ex. 2400',inputmode:'decimal'});
   const iNDA=h('input',{type:'text',id:'f-nda',value:s.nda||cfg().nda||(last&&last.nda)||'',placeholder:"Numéro de déclaration d'activité (facultatif)"});
+  const sv=suiviFields(s);
   const chips=h('div',{class:'dchips'});
   const err=h('p',{class:'small',style:'color:var(--bad)',role:'alert'});
   function drawChips(){
@@ -509,8 +513,8 @@ function sessionForm(existing,preset){
     save.disabled=true;
     const id=existing?existing.id:uid();
     try{
-      await put('sessions/'+id,{titre:iT.value.trim(),client:iC.value.trim(),lieu:iL.value.trim(),formateur:iF.value.trim(),
-        debut:iD.value,fin:iE.value,jours:[...jours].sort(),hm:iM.value.trim(),ha:iA.value.trim(),heures:iH.value.trim(),objectifs:iO.value.trim(),of:iOF.value.trim(),nda:iNDA.value.trim(),public:iPub.value,origine:iOri.value,montant:iMt.value.trim(),createdAt:s.createdAt||Date.now()});
+      await put('sessions/'+id,Object.assign({},s,{titre:iT.value.trim(),client:iC.value.trim(),lieu:iL.value.trim(),formateur:iF.value.trim(),
+        debut:iD.value,fin:iE.value,jours:[...jours].sort(),hm:iM.value.trim(),ha:iA.value.trim(),heures:iH.value.trim(),objectifs:iO.value.trim(),of:iOF.value.trim(),nda:iNDA.value.trim(),public:iPub.value,origine:iOri.value,montant:iMt.value.trim(),createdAt:s.createdAt||Date.now()},sv.read()));
       m.close();
       if(!existing){go(id);toast('Session créée. Ajoutez maintenant les stagiaires.');}
     }catch(e){save.disabled=false;}
@@ -548,6 +552,7 @@ function sessionForm(existing,preset){
     field("N° de déclaration d'activité",iNDA,null,'f-nda'),
     h('div',{class:'two'},field('Type de public',iPub,'Pour le rapport BPF.','f-pub'),field('Origine du paiement',iOri,'Qui règle la formation.','f-ori')),
     field('Montant facturé HT (€)',iMt,'Facultatif. Réparti par année si la session chevauche deux années.','f-mt'),
+    sv.node,
     field('Objectifs de la formation',iO,'Repris dans la convocation et le certificat de réalisation.','f-obj'),
     err,h('div',{class:'actions'},h('span',{class:'grow'},left),acts));
   m=modal(existing?'Modifier la session':'Nouvelle session',body);
@@ -1136,10 +1141,141 @@ async function exportDocs(s,type,list){
 }
 
 /* ---------- Rapport BPF ---------- */
+
+/* ---------- Suivi d'activité (ex-fichier Excel/AppSheet) ---------- */
+const nbStag=s=>{const n=stagOf(s.id).length;return n||(+s.nbStagiaires||0);};
+const montantOf=s=>parseFloat(String(s.montant||'').replace(',','.'))||0;
+const MOIS=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+const domaineOf=s=>s.domaine||String(s.titre||'').split(' : ')[0]||'Non classé';
+const pctIn=v=>{v=String(v||'').replace(',','.').replace('%','').trim();if(v==='')return null;const x=parseFloat(v);return isFinite(x)?Math.max(0,Math.min(100,x))/100:null;};
+function suiviFields(s){
+  const iDo=h('input',{type:'text',id:'sv-dom',value:s.domaine||'',placeholder:'Ex. Habilitation électrique, Secourisme, Incendie'});
+  const iCe=h('select',{id:'sv-cert'},h('option',{value:'non'},'Non'),h('option',{value:'oui'},'Oui'));iCe.value=s.certifiante?'oui':'non';
+  const iSt=h('input',{type:'checkbox',id:'sv-st'});iSt.checked=!!s.soustraitance;
+  const iGr=h('input',{type:'text',id:'sv-gr',value:s.nbGroupes||'',inputmode:'numeric',placeholder:'1'});
+  const iNs=h('input',{type:'text',id:'sv-ns',value:s.nbStagiaires==null?'':s.nbStagiaires,inputmode:'numeric',placeholder:'Si pas de liste nominative'});
+  const iNf=h('input',{type:'text',id:'sv-nf',value:s.nbFemmes==null?'':s.nbFemmes,inputmode:'numeric'});
+  const iRe=h('input',{type:'text',id:'sv-re',value:s.tauxReussite==null?'':Math.round(s.tauxReussite*100),inputmode:'decimal',placeholder:'%'});
+  const iSa=h('input',{type:'text',id:'sv-sa',value:s.tauxSatisfaction==null?'':Math.round(s.tauxSatisfaction*100),inputmode:'decimal',placeholder:'%'});
+  const iCo=h('input',{type:'text',id:'sv-co',value:s.commentaire||'',placeholder:'Remarque libre'});
+  const node=h('details',{style:'border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px'},
+    h('summary',{style:'cursor:pointer;font-weight:600'},"Suivi d'activité : domaine, effectifs, taux (facultatif)"),
+    h('div',{class:'grid',style:'margin-top:10px'},
+      field('Domaine',iDo,null,'sv-dom'),
+      h('div',{class:'two'},field('Formation certifiante',iCe,null,'sv-cert'),h('div',{class:'field'},h('label',{for:'sv-st'},'Sous-traitance'),h('label',{style:'display:flex;gap:8px;align-items:center;font-weight:400'},iSt,"Prestation pour le compte d'un autre organisme"))),
+      h('div',{class:'two'},field('Nombre de groupes',iGr,null,'sv-gr'),field('Nombre de stagiaires',iNs,'Utilisé pour le BPF et le suivi quand les stagiaires ne sont pas listés un par un.','sv-ns')),
+      h('div',{class:'two'},field('Dont femmes',iNf,null,'sv-nf'),field('Taux de réussite (%)',iRe,null,'sv-re')),
+      h('div',{class:'two'},field('Taux de satisfaction (%)',iSa,null,'sv-sa'),field('Commentaire',iCo,null,'sv-co'))));
+  if(s.domaine||s.nbStagiaires!=null||s.soustraitance||s.certifiante)node.open=true;
+  const iv=v=>{v=String(v||'').trim();if(v==='')return null;const x=parseInt(v,10);return isFinite(x)&&x>=0?x:null;};
+  return {node,read:()=>{
+    const o={domaine:iDo.value.trim(),certifiante:iCe.value==='oui',soustraitance:iSt.checked,nbGroupes:iv(iGr.value),nbStagiaires:iv(iNs.value),nbFemmes:iv(iNf.value),tauxReussite:pctIn(iRe.value),tauxSatisfaction:pctIn(iSa.value),commentaire:iCo.value.trim()};
+    Object.keys(o).forEach(k=>{if(o[k]===null)o[k]=undefined;});
+    return o;}};
+}
+const n1Doc=()=>S.settings.find(x=>x.id==='suivi-n1')||null;
+function suiviCompute(y){
+  const Y=String(y);
+  const mk=()=>MOIS.map(()=>({n:0,h:0,st:0,ca:0}));
+  const month=mk(),cli={},dom={};
+  const tot={n:0,h:0,st:0,ca:0,sat:[],rea:[]};
+  S.sessions.forEach(s=>{
+    const all=(s.jours||[]);const days=all.filter(j=>j.slice(0,4)===Y);
+    if(!days.length)return;
+    const share=days.length/all.length,perDay=slotHours(s,'matin')+slotHours(s,'apresmidi');
+    const ca=montantOf(s)*share,hh=perDay*days.length,st=Math.round(nbStag(s)*share*100)/100;
+    days.forEach(j=>{const m=+j.slice(5,7)-1;month[m].ca+=ca/days.length;month[m].h+=perDay;month[m].st+=st/days.length;});
+    month[+days[0].slice(5,7)-1].n++;
+    const c=s.client||'Client non renseigné',d=domaineOf(s);
+    (cli[c]=cli[c]||{n:0,h:0,ca:0});cli[c].n++;cli[c].h+=hh;cli[c].ca+=ca;
+    (dom[d]=dom[d]||{n:0,h:0,ca:0,st:0});dom[d].n++;dom[d].h+=hh;dom[d].ca+=ca;dom[d].st+=st;
+    tot.n++;tot.h+=hh;tot.st+=st;tot.ca+=ca;
+    if(typeof s.tauxSatisfaction==='number')tot.sat.push(s.tauxSatisfaction);
+    if(s.certifiante&&typeof s.tauxReussite==='number')tot.rea.push(s.tauxReussite);
+  });
+  // Année précédente : sessions du logiciel si elles existent, sinon lignes importées du fichier de suivi
+  const prev=mk();let prevTot=0,prevUndated=0,prevSrc='';
+  const ps=S.sessions.filter(s=>(s.jours||[]).some(j=>j.slice(0,4)===String(y-1)));
+  if(ps.length){prevSrc='sessions';
+    ps.forEach(s=>{const all=s.jours||[],days=all.filter(j=>j.slice(0,4)===String(y-1)),ca=montantOf(s)*days.length/all.length;days.forEach(j=>{prev[+j.slice(5,7)-1].ca+=ca/days.length;});prevTot+=ca;});
+  }else{const d=n1Doc();
+    if(d&&d.annee===y-1){prevSrc='fichier';(d.rows||[]).forEach(r=>{prevTot+=r.m;if(r.d&&r.d.slice(0,4)===String(y-1))prev[+r.d.slice(5,7)-1].ca+=r.m;else prevUndated+=r.m;});}}
+  const avg=a=>a.length?a.reduce((x,z)=>x+z,0)/a.length:null;
+  return {month,prev,prevTot,prevUndated,prevSrc,cli,dom,tot,sat:avg(tot.sat),rea:avg(tot.rea)};
+}
+function openSuivi(){location.hash='suivi';S.suivi=true;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;render();window.scrollTo(0,0);}
+function viewSuivi(){
+  const years=new Set([new Date().getFullYear()]);
+  S.sessions.forEach(s=>(s.jours||[]).forEach(j=>years.add(+j.slice(0,4))));
+  const sel=h('select',{id:'sv-year','aria-label':'Année',style:'width:auto;min-width:110px'},[...years].sort((a,b)=>b-a).map(y=>h('option',{value:String(y)},String(y))));
+  sel.value=String(S.year);sel.addEventListener('change',()=>{S.year=+sel.value;render();});
+  const r=suiviCompute(S.year);
+  const file=h('input',{type:'file',accept:'.json,application/json',style:'display:none','aria-label':'Fichier de suivi à importer'});
+  file.addEventListener('change',()=>{const f=file.files&&file.files[0];file.value='';if(f)importSuivi(f);});
+  const main=h('main',{class:'wrap'},topbar(true),statusNotice(),
+    h('div',{class:'headrow'},h('div',{},h('h1',{},'Suivi et chiffre d\'affaires'),h('p',{class:'muted small'},'Reprend votre ancien fichier de suivi : prestations, chiffre d\'affaires, comparaison avec l\'année précédente.')),sel),
+    h('div',{class:'toolbar'},
+      h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:()=>file.click()},'Importer un fichier de suivi (.json)'),
+      h('button',{type:'button',class:'btn',disabled:!S.dl||!r.tot.n,onclick:()=>exportSuiviCsv(S.year)},'Exporter le suivi (CSV)'),file));
+  if(!r.tot.n){main.append(h('div',{class:'card empty'},h('h3',{},'Aucune prestation en '+S.year),h('p',{},'Créez des sessions, ou importez le fichier de suivi converti depuis votre Excel.')));return main;}
+  const ecart=r.prevSrc?r.tot.ca-r.prevTot:null;
+  main.append(h('div',{class:'stats'},
+    h('div',{class:'card stat'},h('b',{},eur(r.tot.ca)),h('span',{},'chiffre d\'affaires HT')),
+    h('div',{class:'card stat'},h('b',{},r.prevSrc?eur(r.prevTot):'–'),h('span',{},'année '+(S.year-1))),
+    h('div',{class:'card stat'},h('b',{style:ecart==null?'':'color:var(--'+(ecart>=0?'ok':'bad')+')'},ecart==null?'–':(ecart>=0?'+':'')+eur(ecart)),h('span',{},'écart avec '+(S.year-1))),
+    h('div',{class:'card stat'},h('b',{},r.tot.n),h('span',{},'prestation'+(r.tot.n>1?'s':''))),
+    h('div',{class:'card stat'},h('b',{},fmtH(r.tot.h)),h('span',{},'heures dispensées')),
+    h('div',{class:'card stat'},h('b',{},String(Math.round(r.tot.st))),h('span',{},'stagiaires')),
+    h('div',{class:'card stat'},h('b',{},r.tot.h?eur(r.tot.ca/r.tot.h):'–'),h('span',{},'chiffre d\'affaires par heure')),
+    h('div',{class:'card stat'},h('b',{},pct(r.rea)),h('span',{},'réussite (formations certifiantes)')),
+    h('div',{class:'card stat'},h('b',{},pct(r.sat)),h('span',{},'satisfaction'))));
+  const sec=(title,node)=>h('div',{class:'grid',style:'margin-top:16px'},h('h2',{},title),node);
+  let cum=0,cumP=0;
+  const ml=r.month.map((m,i)=>{cum+=m.ca;cumP+=r.prev[i].ca;
+    return [MOIS[i],String(m.n),fmtH(m.h),String(Math.round(m.st)),eur(m.ca),r.prevSrc?eur(r.prev[i].ca):'–',eur(cum),r.prevSrc?eur(cumP):'–'];});
+  main.append(sec('Par mois',bpfTable(['Mois','Prestations','Heures','Stagiaires','CA HT','CA '+(S.year-1),'Cumul','Cumul '+(S.year-1)],ml)));
+  if(r.prevUndated)main.append(h('p',{class:'small muted',style:'margin-top:8px'},eur(r.prevUndated)+' de l\'année '+(S.year-1)+' n\'ont pas de date dans le fichier importé : ils sont comptés dans le total de l\'année, pas dans les mois.'));
+  const byCa=o=>Object.keys(o).sort((a,b)=>o[b].ca-o[a].ca);
+  main.append(sec('Par client',bpfTable(['Client','Prestations','Heures','CA HT','Part'],byCa(r.cli).map(k=>[k,String(r.cli[k].n),fmtH(r.cli[k].h),eur(r.cli[k].ca),r.tot.ca?pct(r.cli[k].ca/r.tot.ca):'–']))));
+  main.append(sec('Par domaine',bpfTable(['Domaine','Prestations','Heures','Stagiaires','CA HT'],byCa(r.dom).map(k=>[k,String(r.dom[k].n),fmtH(r.dom[k].h),String(Math.round(r.dom[k].st)),eur(r.dom[k].ca)]))));
+  main.append(h('p',{class:'small muted',style:'margin-top:16px'},"Le chiffre d'affaires d'une prestation sur plusieurs jours est réparti au prorata des jours, mois par mois. Les heures viennent des horaires de chaque session. Le rapport BPF reprend les mêmes sessions."));
+  return main;
+}
+async function importSuivi(f){
+  let d;
+  try{d=JSON.parse(await f.text());}catch(e){toast("Ce fichier n'est pas lisible.");return;}
+  if(!d||d.format!=='jh-suivi'||!Array.isArray(d.sessions)){toast("Ce fichier n'est pas un fichier de suivi JH Formation.");return;}
+  const have=new Set(S.sessions.map(s=>s.id));
+  const fresh=d.sessions.filter(x=>x&&typeof x.id==='string'&&!have.has(x.id));
+  const dup=d.sessions.length-fresh.length;
+  const ca=fresh.reduce((t,x)=>t+(parseFloat(x.montant)||0),0);
+  const ok=await confirmBox('Importer '+fresh.length+' prestation'+(fresh.length>1?'s':'')+' ('+eur(ca)+' HT)'+(dup?' ; '+dup+' déjà présente'+(dup>1?'s':'')+', ignorée'+(dup>1?'s':''):'')+(d.n1&&d.n1.rows?', ainsi que le chiffre d\'affaires '+d.n1.annee+' pour la comparaison':'')+' ? Elles apparaîtront dans la liste des sessions, le suivi et le rapport BPF.','Importer');
+  if(!ok)return;
+  const who=cfg().formateur||'';
+  try{
+    for(const x of fresh){const o=Object.assign({},x);const id=o.id;delete o.id;if(who&&!o.formateur)o.formateur=who;o.createdAt=Date.now();await put('sessions/'+id,o);}
+    if(d.n1&&Array.isArray(d.n1.rows))await put('settings/suivi-n1',{annee:+d.n1.annee,rows:d.n1.rows.map(r=>({d:String(r.d||''),m:+r.m||0}))});
+    toast(fresh.length+' prestation'+(fresh.length>1?'s importées':' importée'));
+  }catch(e){}
+}
+function exportSuiviCsv(y){
+  const q=v=>{v=String(v==null?'':v).replace(/\r?\n/g,' ');return /[;"]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  const c=v=>String(v).replace('.',',');
+  const list=S.sessions.filter(s=>(s.jours||[]).some(j=>j.slice(0,4)===String(y))).sort((a,b)=>String(a.debut).localeCompare(String(b.debut)));
+  let cum=0;
+  const rows=[['N°','Date de début','Date de fin','Sous-traitance','Client','Domaine','Formation','Certifiante','Durée (h)','Groupes','Durée prestation (h)','Heures par stagiaire','Stagiaires','Femmes','Taux de réussite','Taux de satisfaction','Commentaire','Tarif HT','Cumul']];
+  list.forEach((s,i)=>{
+    const g=s.nbGroupes||1,dur=parseFloat(String(s.heures||'').replace(',','.'))||plannedHours(s),n=nbStag(s);cum+=montantOf(s);
+    rows.push([i+1,s.debut,s.fin,s.soustraitance?'Sous-traitance':'Direct',s.client||'',domaineOf(s),String(s.titre||'').split(' : ').slice(1).join(' : ')||s.titre||'',s.certifiante?'Oui':'Non',c(dur),g,c(dur*g),c(dur*n),n,s.nbFemmes==null?'':s.nbFemmes,typeof s.tauxReussite==='number'?c(s.tauxReussite):'',typeof s.tauxSatisfaction==='number'?c(s.tauxSatisfaction):'',s.commentaire||'',c(montantOf(s)),c(Math.round(cum*100)/100)]);
+  });
+  S.dl.save({filename:'Suivi prestations '+y+'.csv',data:'\ufeff'+rows.map(a=>a.map(q).join(';')).join('\r\n')})
+    .then(()=>toast('Suivi exporté'),e=>{if(!e||e.code!=='declined')toast("L'export n'a pas pu aboutir.");});
+}
+
 const PUB={salaries:"Salariés d'employeurs privés",agents:'Agents du secteur public',demandeurs:"Demandeurs d'emploi",particuliers:'Particuliers à leurs frais',autres:'Autres publics'};
 const ORI={entreprise:'Entreprises (formation de leurs salariés)',opco:'OPCO',organisme:'Autres organismes de formation (sous-traitance)',public:'Pouvoirs publics et collectivités',particulier:'Particuliers',autre:'Autres'};
 const eur=x=>(x||0).toLocaleString('fr-FR',{style:'currency',currency:'EUR'}).replace(/[\u202f\u00a0]/g,' ');
-function openBpf(){location.hash='bpf';S.bpf=true;S.sid=null;render();window.scrollTo(0,0);}
+function openBpf(){location.hash='bpf';S.suivi=false;S.bpf=true;S.sid=null;render();window.scrollTo(0,0);}
 function bpfCompute(y){
   const Y=String(y),rows=[],pub={},ori={},frm={},ids=new Set();
   const tot={n:0,st:0,hs:0,hd:0,mt:0,miss:0};
@@ -1156,6 +1292,7 @@ function bpfCompute(y){
       }));
       if(hrs>0){sc++;hs+=hrs;}
     });
+    if(!st.length&&(+s.nbStagiaires||0)>0){sc=+s.nbStagiaires;hs=sc*plannedHours(s)*days.length/(s.jours||[]).length;}
     days.forEach(j=>['matin','apresmidi'].forEach(p=>{
       const f=em[emKey(s.id,'f',j,p)];
       const any=!hasRec||(f&&f.status==='present')||st.some(x=>{const e=em[emKey(s.id,x.id,j,p)];return e&&e.status==='present';});
@@ -1384,7 +1521,7 @@ function settingsForm(){
 }
 
 /* ---------- Catalogue ---------- */
-function openCat(){location.hash='catalogue';S.catView=true;S.bpf=false;S.sid=null;render();window.scrollTo(0,0);}
+function openCat(){location.hash='catalogue';S.catView=true;S.suivi=false;S.bpf=false;S.sid=null;render();window.scrollTo(0,0);}
 function catForm(existing){
   const c=existing||{};
   const mk=(id,v,ph)=>h('input',{type:'text',id,value:v||'',placeholder:ph||''});
@@ -1788,7 +1925,7 @@ function riskForm(existing){
 }
 
 /* ---- Vue Qualité ---- */
-function openQual(){location.hash='qualite';S.qual=true;S.bpf=false;S.catView=false;S.sid=null;render();window.scrollTo(0,0);}
+function openQual(){location.hash='qualite';S.qual=true;S.suivi=false;S.bpf=false;S.catView=false;S.sid=null;render();window.scrollTo(0,0);}
 function viewQual(){
   const years=new Set([new Date().getFullYear()]);
   S.sessions.forEach(s=>(s.jours||[]).forEach(j=>years.add(+j.slice(0,4))));
@@ -2051,7 +2188,7 @@ async function exportQrPdf(s,q,rec){
 /* ---------- Rendu ---------- */
 function render(){
   const y=window.scrollY;
-  $('#app').replaceChildren(S.qual?viewQual():S.bpf?viewBpf():S.catView?viewCat():S.sid?viewSession():viewHome());
+  $('#app').replaceChildren(S.qual?viewQual():S.suivi?viewSuivi():S.bpf?viewBpf():S.catView?viewCat():S.sid?viewSession():viewHome());
   if(y)window.scrollTo(0,y);
 }
 const hot=window.claude&&window.claude.hot;

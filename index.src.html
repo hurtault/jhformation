@@ -490,6 +490,7 @@ function sessionForm(existing,preset){
   const iMt=h('input',{type:'text',id:'f-mt',value:s.montant||'',placeholder:'Ex. 2400',inputmode:'decimal'});
   const iNDA=h('input',{type:'text',id:'f-nda',value:s.nda||cfg().nda||(last&&last.nda)||'',placeholder:"Numéro de déclaration d'activité (facultatif)"});
   const sv=suiviFields(s);
+  let mode=(existing?!!existing.soustraitance:!!pre.soustraitance)?'st':'direct';
   const chips=h('div',{class:'dchips'});
   const err=h('p',{class:'small',style:'color:var(--bad)',role:'alert'});
   function drawChips(){
@@ -507,16 +508,25 @@ function sessionForm(existing,preset){
   const save=h('button',{type:'button',class:'btn primary'},existing?'Enregistrer':'Créer la session');
   save.addEventListener('click',async()=>{
     err.textContent='';
-    if(!iT.value.trim()){err.textContent='Indiquez un intitulé de formation.';iT.focus();return;}
+    const st=mode==='st';
+    if(!iT.value.trim()){err.textContent=st?'Indiquez la formation réalisée.':'Indiquez un intitulé de formation.';iT.focus();return;}
     if(!iD.value||!iE.value||iE.value<iD.value){err.textContent='Vérifiez les dates de début et de fin.';return;}
     if(!jours.length){err.textContent='Ajoutez au moins un jour de formation.';return;}
+    const svv=sv.read();
+    let hm=iM.value.trim(),ha=iA.value.trim(),pub=iPub.value,ori=iOri.value,form=iF.value.trim();
+    if(st){
+      const dur=parseFloat(String(iH.value).replace(',','.'));
+      if(!(dur>0)){err.textContent='Indiquez la durée en heures.';iH.focus();return;}
+      const tm=Math.round(dur*(svv.nbGroupes||1)/jours.length*60),mo=Math.ceil(tm/2),af=tm-mo,hh=x=>Math.floor(x/60)+'h'+pad2(x%60);
+      hm='8h00 - '+hh(480+mo);ha='13h30 - '+hh(810+af);pub=pub||'salaries';ori='organisme';form=form||cfg().formateur||'';
+    }
     save.disabled=true;
     const id=existing?existing.id:uid();
     try{
-      await put('sessions/'+id,Object.assign({},s,{titre:iT.value.trim(),client:iC.value.trim(),lieu:iL.value.trim(),formateur:iF.value.trim(),
-        debut:iD.value,fin:iE.value,jours:[...jours].sort(),hm:iM.value.trim(),ha:iA.value.trim(),heures:iH.value.trim(),objectifs:iO.value.trim(),of:iOF.value.trim(),nda:iNDA.value.trim(),public:iPub.value,origine:iOri.value,montant:iMt.value.trim(),createdAt:s.createdAt||Date.now()},sv.read()));
+      await put('sessions/'+id,Object.assign({},s,{titre:iT.value.trim(),client:iC.value.trim(),lieu:iL.value.trim(),formateur:form,
+        debut:iD.value,fin:iE.value,jours:[...jours].sort(),hm:hm,ha:ha,heures:iH.value.trim(),objectifs:iO.value.trim(),of:iOF.value.trim(),nda:iNDA.value.trim(),public:pub,origine:ori,montant:iMt.value.trim(),soustraitance:st,createdAt:s.createdAt||Date.now()},svv));
       m.close();
-      if(!existing){go(id);toast('Session créée. Ajoutez maintenant les stagiaires.');}
+      if(!existing){go(id);toast(st?'Prestation enregistrée.':'Session créée. Ajoutez maintenant les stagiaires.');}
     }catch(e){save.disabled=false;}
   });
   const acts=[h('button',{type:'button',class:'btn',onclick:()=>m.close()},'Annuler'),save];
@@ -539,22 +549,44 @@ function sessionForm(existing,preset){
     sel.addEventListener('change',()=>{const c=S.catalogue.find(x=>x.id===sel.value);if(!c)return;iT.value=c.titre||'';iH.value=c.heures?String(c.heures):'';iO.value=c.objectifs||'';});
     return field('Partir du catalogue',sel,'Préremplit l\'intitulé, la durée et les objectifs.','f-cat');
   })():null;
+  const segBtn=(k,t)=>h('button',{type:'button','aria-pressed':String(mode===k),onclick:()=>{mode=k;applyMode();}},t);
+  const segBtns={direct:segBtn('direct','Formation en direct'),st:segBtn('st','Sous-traitance')};
+  const hint=h('p',{class:'small muted'});
+  const D=(...c)=>h('div',{class:'grid','data-d':'1'},...c);
+  const fT=field('Intitulé de la formation',iT,null,'f-titre');
+  const fH=field('Durée prévue (heures)',iH,'Laissez vide pour la calculer depuis les horaires.','f-h');
+  const fMt=field('Montant facturé HT (€)',iMt,'Facultatif. Réparti par année si la session chevauche deux années.','f-mt');
   const body=h('div',{class:'grid'},
-    catSel,
-    field('Intitulé de la formation',iT,null,'f-titre'),
+    h('div',{class:'field'},h('span',{class:'lbl'},'Type de prestation'),h('div',{class:'seg',role:'group','aria-label':'Type de prestation'},segBtns.direct,segBtns.st),hint),
+    D(catSel),
+    fT,
     field('Organisme ou client',iC,null,'f-client'),
-    h('div',{class:'two'},field('Lieu',iL,null,'f-lieu'),field('Formateur',iF,null,'f-form')),
+    D(h('div',{class:'two'},field('Lieu',iL,null,'f-lieu'),field('Formateur',iF,null,'f-form'))),
     h('div',{class:'two'},field('Premier jour',iD,null,'f-debut'),field('Dernier jour',iE,null,'f-fin')),
     h('div',{class:'field'},h('span',{class:'lbl'},'Jours de formation'),chips,
       h('p',{class:'small muted'},'Samedi et dimanche sont exclus. Retirez un jour férié ou ajoutez un jour exceptionnel :'),iX),
-    h('div',{class:'two'},field('Horaires du matin',iM,null,'f-hm'),field("Horaires de l'après-midi",iA,null,'f-ha')),
-    h('div',{class:'two'},field('Durée prévue (heures)',iH,'Laissez vide pour la calculer depuis les horaires.','f-h'),field('Organisme émetteur',iOF,null,'f-of')),
-    field("N° de déclaration d'activité",iNDA,null,'f-nda'),
-    h('div',{class:'two'},field('Type de public',iPub,'Pour le rapport BPF.','f-pub'),field('Origine du paiement',iOri,'Qui règle la formation.','f-ori')),
-    field('Montant facturé HT (€)',iMt,'Facultatif. Réparti par année si la session chevauche deux années.','f-mt'),
+    D(h('div',{class:'two'},field('Horaires du matin',iM,null,'f-hm'),field("Horaires de l'après-midi",iA,null,'f-ha'))),
+    fH,
+    D(field('Organisme émetteur',iOF,null,'f-of'),
+      field("N° de déclaration d'activité",iNDA,null,'f-nda'),
+      h('div',{class:'two'},field('Type de public',iPub,'Pour le rapport BPF.','f-pub'),field('Origine du paiement',iOri,'Qui règle la formation.','f-ori'))),
+    fMt,
     sv.node,
-    field('Objectifs de la formation',iO,'Repris dans la convocation et le certificat de réalisation.','f-obj'),
+    D(field('Objectifs de la formation',iO,'Repris dans la convocation et le certificat de réalisation.','f-obj')),
     err,h('div',{class:'actions'},h('span',{class:'grow'},left),acts));
+  function applyMode(){
+    const st=mode==='st';
+    body.querySelectorAll('[data-d]').forEach(e=>{e.style.display=st?'none':'';});
+    Object.keys(segBtns).forEach(k=>segBtns[k].setAttribute('aria-pressed',String(mode===k)));
+    fT.querySelector('label').textContent=st?'Formation réalisée':'Intitulé de la formation';
+    iT.placeholder=st?'Ex. B0 BS BE Manœuvre':'Ex. Formation CSE : renouvellement, 3 jours';
+    fH.querySelector('label').textContent=st?'Durée par groupe (heures)':'Durée prévue (heures)';
+    const fp=fH.querySelector('p');if(fp)fp.textContent=st?'Heures de formation pour un groupe. Les horaires sont calculés tout seuls.':'Laissez vide pour la calculer depuis les horaires.';
+    fMt.querySelector('label').textContent=st?'Tarif de la prestation HT (€)':'Montant facturé HT (€)';
+    sv.flat(st);
+    hint.textContent=st?"Prestation pour le compte d'un autre organisme : pas de stagiaires nommés ni d'émargement, seulement les chiffres utiles à votre suivi et au BPF.":'';
+  }
+  applyMode();
   m=modal(existing?'Modifier la session':'Nouvelle session',body);
 }
 
@@ -653,6 +685,7 @@ function viewSession(){
       h('div',{class:'toolbar',style:'margin:0'},
         h('button',{type:'button',class:'btn sm',onclick:()=>agendaModal(s)},'Agenda'),
         h('button',{type:'button',class:'btn sm',onclick:()=>sessionForm(s)},'Modifier'))));
+  if(s.soustraitance){main.append(stSummary(s));return main;}
   const tabs=[['stagiaires','Stagiaires',st.length],['emargement','Émargement',null],['avis','Avis',av.length],['documents','Documents',null],['qualite','Qualiopi',null]];
   main.append(h('div',{class:'tabs',role:'tablist'},tabs.map(t=>h('button',{type:'button',class:'tab',role:'tab','aria-selected':String(S.tab===t[0]),onclick:()=>{S.tab=t[0];render();}},
     t[1],t[2]!=null?h('span',{class:'n'},t[2]):null))));
@@ -1151,25 +1184,26 @@ const pctIn=v=>{v=String(v||'').replace(',','.').replace('%','').trim();if(v==='
 function suiviFields(s){
   const iDo=h('input',{type:'text',id:'sv-dom',value:s.domaine||'',placeholder:'Ex. Habilitation électrique, Secourisme, Incendie'});
   const iCe=h('select',{id:'sv-cert'},h('option',{value:'non'},'Non'),h('option',{value:'oui'},'Oui'));iCe.value=s.certifiante?'oui':'non';
-  const iSt=h('input',{type:'checkbox',id:'sv-st'});iSt.checked=!!s.soustraitance;
   const iGr=h('input',{type:'text',id:'sv-gr',value:s.nbGroupes||'',inputmode:'numeric',placeholder:'1'});
   const iNs=h('input',{type:'text',id:'sv-ns',value:s.nbStagiaires==null?'':s.nbStagiaires,inputmode:'numeric',placeholder:'Si pas de liste nominative'});
   const iNf=h('input',{type:'text',id:'sv-nf',value:s.nbFemmes==null?'':s.nbFemmes,inputmode:'numeric'});
   const iRe=h('input',{type:'text',id:'sv-re',value:s.tauxReussite==null?'':Math.round(s.tauxReussite*100),inputmode:'decimal',placeholder:'%'});
   const iSa=h('input',{type:'text',id:'sv-sa',value:s.tauxSatisfaction==null?'':Math.round(s.tauxSatisfaction*100),inputmode:'decimal',placeholder:'%'});
   const iCo=h('input',{type:'text',id:'sv-co',value:s.commentaire||'',placeholder:'Remarque libre'});
+  const sum=h('summary',{style:'cursor:pointer;font-weight:600'},"Suivi d'activité : domaine, effectifs, taux (facultatif)");
   const node=h('details',{style:'border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px'},
-    h('summary',{style:'cursor:pointer;font-weight:600'},"Suivi d'activité : domaine, effectifs, taux (facultatif)"),
+    sum,
     h('div',{class:'grid',style:'margin-top:10px'},
       field('Domaine',iDo,null,'sv-dom'),
-      h('div',{class:'two'},field('Formation certifiante',iCe,null,'sv-cert'),h('div',{class:'field'},h('label',{for:'sv-st'},'Sous-traitance'),h('label',{style:'display:flex;gap:8px;align-items:center;font-weight:400'},iSt,"Prestation pour le compte d'un autre organisme"))),
+      field('Formation certifiante',iCe,null,'sv-cert'),
       h('div',{class:'two'},field('Nombre de groupes',iGr,null,'sv-gr'),field('Nombre de stagiaires',iNs,'Utilisé pour le BPF et le suivi quand les stagiaires ne sont pas listés un par un.','sv-ns')),
       h('div',{class:'two'},field('Dont femmes',iNf,null,'sv-nf'),field('Taux de réussite (%)',iRe,null,'sv-re')),
       h('div',{class:'two'},field('Taux de satisfaction (%)',iSa,null,'sv-sa'),field('Commentaire',iCo,null,'sv-co'))));
   if(s.domaine||s.nbStagiaires!=null||s.soustraitance||s.certifiante)node.open=true;
   const iv=v=>{v=String(v||'').trim();if(v==='')return null;const x=parseInt(v,10);return isFinite(x)&&x>=0?x:null;};
-  return {node,read:()=>{
-    const o={domaine:iDo.value.trim(),certifiante:iCe.value==='oui',soustraitance:iSt.checked,nbGroupes:iv(iGr.value),nbStagiaires:iv(iNs.value),nbFemmes:iv(iNf.value),tauxReussite:pctIn(iRe.value),tauxSatisfaction:pctIn(iSa.value),commentaire:iCo.value.trim()};
+  const flat=on=>{if(on)node.open=true;sum.style.display=on?'none':'';node.style.border=on?'0':'1px solid var(--line)';node.style.padding=on?'0':'10px 12px';};
+  return {node,flat,read:()=>{
+    const o={domaine:iDo.value.trim(),certifiante:iCe.value==='oui',nbGroupes:iv(iGr.value),nbStagiaires:iv(iNs.value),nbFemmes:iv(iNf.value),tauxReussite:pctIn(iRe.value),tauxSatisfaction:pctIn(iSa.value),commentaire:iCo.value.trim()};
     Object.keys(o).forEach(k=>{if(o[k]===null)o[k]=undefined;});
     return o;}};
 }
@@ -1202,6 +1236,23 @@ function suiviCompute(y){
     if(d&&d.annee===y-1){prevSrc='fichier';(d.rows||[]).forEach(r=>{prevTot+=r.m;if(r.d&&r.d.slice(0,4)===String(y-1))prev[+r.d.slice(5,7)-1].ca+=r.m;else prevUndated+=r.m;});}}
   const avg=a=>a.length?a.reduce((x,z)=>x+z,0)/a.length:null;
   return {month,prev,prevTot,prevUndated,prevSrc,cli,dom,tot,sat:avg(tot.sat),rea:avg(tot.rea)};
+}
+function stSummary(s){
+  const dur=parseFloat(String(s.heures||'').replace(',','.'))||plannedHours(s),g=s.nbGroupes||1,n=+s.nbStagiaires||0;
+  const box=h('div',{class:'grid',style:'margin-top:8px'});
+  box.append(h('p',{class:'notice'},"Prestation en sous-traitance : ni stagiaires nommés ni émargement. Ces chiffres alimentent le suivi et le BPF. Pour faire signer des stagiaires, créez une session en formation en direct."));
+  box.append(h('div',{class:'stats'},
+    h('div',{class:'card stat'},h('b',{},eur(montantOf(s))),h('span',{},'tarif HT')),
+    h('div',{class:'card stat'},h('b',{},fmtH(dur*g)),h('span',{},'heures de prestation')),
+    h('div',{class:'card stat'},h('b',{},String(n)),h('span',{},'stagiaires')),
+    h('div',{class:'card stat'},h('b',{},fmtH(dur*n)),h('span',{},'heures-stagiaires'))));
+  const jr=(s.jours||[]).map(j=>fmt(j,{day:'numeric',month:'short'})).join(', ')+(s.joursEstimes?' (jours à confirmer : l\'ancien fichier ne les donnait pas)':'');
+  box.append(bpfTable(['Information','Valeur'],[
+    ['Client',s.client||'–'],['Domaine',domaineOf(s)],['Jours',jr||'–'],['Durée par groupe',fmtH(dur)],['Groupes',String(g)],
+    ['Dont femmes',s.nbFemmes==null?'–':String(s.nbFemmes)],['Formation certifiante',s.certifiante?'Oui':'Non'],
+    ['Taux de réussite',typeof s.tauxReussite==='number'?pct(s.tauxReussite):'–'],['Taux de satisfaction',typeof s.tauxSatisfaction==='number'?pct(s.tauxSatisfaction):'–'],
+    ['Commentaire',s.commentaire||'–']]));
+  return box;
 }
 function openSuivi(){location.hash='suivi';S.suivi=true;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;render();window.scrollTo(0,0);}
 function viewSuivi(){

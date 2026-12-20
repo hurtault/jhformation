@@ -194,6 +194,7 @@ const iso=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 const parseD=s=>{const p=String(s).split('-').map(Number);return new Date(p[0],p[1]-1,p[2]);};
 const fmt=(s,o)=>parseD(s).toLocaleDateString('fr-FR',o||{weekday:'long',day:'numeric',month:'long'});
 const fmtLong=s=>fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const fmtStamp=ts=>ts>1e11?new Date(ts).toLocaleString('fr-FR',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
 const fmtTs=ts=>new Date(ts).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const num1=x=>x==null?'–':x.toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1});
 const pct=x=>x==null?'–':Math.round(x*100)+' %';
@@ -525,7 +526,7 @@ function sessionForm(existing,preset){
     const id=existing?existing.id:uid();
     try{
       await put('sessions/'+id,Object.assign({},s,{titre:iT.value.trim(),client:iC.value.trim(),lieu:iL.value.trim(),formateur:form,
-        debut:iD.value,fin:iE.value,jours:[...jours].sort(),hm:hm,ha:ha,heures:iH.value.trim(),objectifs:iO.value.trim(),of:iOF.value.trim(),nda:iNDA.value.trim(),public:pub,origine:ori,montant:iMt.value.trim(),soustraitance:st,createdAt:s.createdAt||Date.now()},svv));
+        debut:iD.value,fin:iE.value,jours:[...jours].sort(),hm:hm,ha:ha,heures:iH.value.trim(),objectifs:iO.value.trim(),of:iOF.value.trim(),nda:iNDA.value.trim(),public:pub,origine:ori,montant:iMt.value.trim(),soustraitance:st,createdAt:s.createdAt||Date.now(),updatedAt:Date.now()},svv));
       m.close();
       if(!existing){go(id);toast(st?'Prestation enregistrée.':'Session créée. Ajoutez maintenant les stagiaires.');}
     }catch(e){save.disabled=false;}
@@ -554,13 +555,49 @@ function sessionForm(existing,preset){
   const segBtns={direct:segBtn('direct','Formation en direct'),st:segBtn('st','Sous-traitance')};
   const hint=h('p',{class:'small muted'});
   const D=(...c)=>h('div',{class:'grid','data-d':'1'},...c);
+  const prevS=[...S.sessions].sort((a,b)=>String(b.debut||'').localeCompare(String(a.debut||'')));
+  const seenT=new Map();prevS.forEach(x=>{const t=String(x.titre||'').trim();if(t&&!seenT.has(t))seenT.set(t,x);});
+  const clients=[...new Set(prevS.map(x=>String(x.client||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
+  const fillTarif=()=>{
+    if(iMt.value.trim()||!iT.value.trim()||!iC.value.trim())return;
+    const m0=prevS.find(x=>String(x.titre||'').trim()===iT.value.trim()&&String(x.client||'').trim()===iC.value.trim()&&x.montant);
+    if(m0)iMt.value=String(m0.montant);
+  };
+  const setV=(id,v)=>{const e=body.querySelector('#'+id);if(e)e.value=v;};
+  const stSel=(!existing&&(seenT.size||S.catalogue.length))?(()=>{
+    const inCat=S.catalogue.filter(c=>c.titre&&!seenT.has(String(c.titre).trim())).sort((a,b)=>String(a.titre).localeCompare(String(b.titre),'fr'));
+    const sel=h('select',{id:'f-prev'},h('option',{value:''},'Saisir à la main'),
+      seenT.size?h('optgroup',{label:'Déjà réalisées'},[...seenT.keys()].sort((a,b)=>a.localeCompare(b,'fr')).map(t=>h('option',{value:'s:'+t},t))):null,
+      inCat.length?h('optgroup',{label:'Catalogue'},inCat.map(c=>h('option',{value:'c:'+c.id},c.titre))):null);
+    sel.addEventListener('change',()=>{
+      const v=sel.value;if(!v)return;
+      if(v.startsWith('s:')){
+        const x=seenT.get(v.slice(2));if(!x)return;
+        iT.value=x.titre||'';iH.value=x.heures?String(x.heures):'';
+        setV('sv-dom',x.domaine||'');setV('sv-cert',x.certifiante?'oui':'non');
+        iMt.value='';fillTarif();
+      }else{
+        const c=S.catalogue.find(y=>y.id===v.slice(2));if(!c)return;
+        iT.value=c.titre||'';iH.value=c.heures?String(c.heures):'';
+        setV('sv-dom',c.categorie||'');
+      }
+    });
+    return field('Reprendre une formation',sel,"Formations déjà réalisées ou du catalogue : préremplit l'intitulé, la durée et le domaine.",'f-prev');
+  })():null;
+  const cliSel=clients.length?(()=>{
+    const sel=h('select',{id:'f-cli'},h('option',{value:''},'Saisir à la main'),clients.map(c=>h('option',{value:c},c)));
+    sel.addEventListener('change',()=>{if(!sel.value)return;iC.value=sel.value;fillTarif();});
+    return field('Reprendre un client',sel,null,'f-cli');
+  })():null;
   const fT=field('Intitulé de la formation',iT,null,'f-titre');
   const fH=field('Durée prévue (heures)',iH,'Laissez vide pour la calculer depuis les horaires.','f-h');
   const fMt=field('Montant facturé HT (€)',iMt,'Facultatif. Réparti par année si la session chevauche deux années.','f-mt');
   const body=h('div',{class:'grid'},
     h('div',{class:'field'},h('span',{class:'lbl'},'Type de prestation'),h('div',{class:'seg',role:'group','aria-label':'Type de prestation'},segBtns.direct,segBtns.st),hint),
     D(catSel),
+    h('div',{class:'grid','data-s':'1'},stSel),
     fT,
+    cliSel,
     field('Organisme ou client',iC,null,'f-client'),
     D(h('div',{class:'two'},field('Lieu',iL,null,'f-lieu'),field('Formateur',iF,null,'f-form'))),
     h('div',{class:'two'},field('Premier jour',iD,null,'f-debut'),field('Dernier jour',iE,null,'f-fin')),
@@ -578,6 +615,7 @@ function sessionForm(existing,preset){
   function applyMode(){
     const st=mode==='st';
     body.querySelectorAll('[data-d]').forEach(e=>{e.style.display=st?'none':'';});
+    body.querySelectorAll('[data-s]').forEach(e=>{e.style.display=st?'':'none';});
     Object.keys(segBtns).forEach(k=>segBtns[k].setAttribute('aria-pressed',String(mode===k)));
     fT.querySelector('label').textContent=st?'Formation réalisée':'Intitulé de la formation';
     iT.placeholder=st?'Ex. B0 BS BE Manœuvre':'Ex. Formation CSE : renouvellement, 3 jours';
@@ -682,10 +720,12 @@ function viewSession(){
     h('div',{class:'headrow'},
       h('div',{},h('h1',{},s.titre||'Session'),
         h('p',{class:'muted small'},[s.client,s.lieu,s.formateur?'Formateur : '+s.formateur:null,
-          s.debut===s.fin?fmt(s.debut):'du '+fmt(s.debut,{day:'numeric',month:'long'})+' au '+fmt(s.fin,{day:'numeric',month:'long',year:'numeric'})].filter(Boolean).join(' · '))),
+          s.debut===s.fin?fmt(s.debut):'du '+fmt(s.debut,{day:'numeric',month:'long'})+' au '+fmt(s.fin,{day:'numeric',month:'long',year:'numeric'})].filter(Boolean).join(' · ')),
+        fmtStamp(s.updatedAt||s.createdAt)?h('p',{class:'small muted'},'Dernière modification : '+fmtStamp(s.updatedAt||s.createdAt)):null),
       h('div',{class:'toolbar',style:'margin:0'},
         h('button',{type:'button',class:'btn sm',onclick:()=>agendaModal(s)},'Agenda'),
         h('button',{type:'button',class:'btn sm',onclick:()=>sessionForm(s)},'Modifier'))));
+  {const db=desBlock(s);if(db)main.append(db);}
   if(s.soustraitance){main.append(stSummary(s));return main;}
   const tabs=[['stagiaires','Stagiaires',st.length],['emargement','Émargement',null],['avis','Avis',av.length],['documents','Documents',null],['qualite','Qualiopi',null]];
   main.append(h('div',{class:'tabs',role:'tablist'},tabs.map(t=>h('button',{type:'button',class:'tab',role:'tab','aria-selected':String(S.tab===t[0]),onclick:()=>{S.tab=t[0];render();}},
@@ -1269,14 +1309,28 @@ const desLine=x=>{
   if(x.vetements)out.push('Vêtements nettoyés');
   return out.join(' · ')||'Aucun détail';
 };
+const isSecours=s=>/secour|\bSST\b|\bPSC|\bPSE\b|gestes? (qui sauvent|premiers)|sauveteur|d[ée]fibrill|\bDAE\b|\bRCR\b/i.test((s.titre||'')+' '+(s.domaine||''));
+function desBlock(s){
+  const own=S.desinfections.filter(x=>x.sessionId===s.id).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  if(!own.length&&!isSecours(s))return null;
+  const box=h('div',{class:'card',style:'margin:12px 0;padding:12px 14px;display:grid;gap:8px'},
+    h('div',{style:'display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap'},
+      h('div',{},h('b',{},'Désinfection du matériel'),
+        h('p',{class:'small muted'},own.length?own.length+' désinfection'+(own.length>1?'s':'')+' enregistrée'+(own.length>1?'s':'')+' pour cette session.':'Aucune désinfection enregistrée pour cette session.')),
+      h('button',{type:'button',class:'btn primary sm',disabled:!S.db,onclick:()=>desForm(null,{sessionId:s.id,date:todayIso()})},'Nouvelle désinfection')));
+  own.forEach(x=>box.append(h('button',{type:'button',class:'row',style:'grid-template-columns:1fr auto',onclick:()=>desForm(x)},
+    h('div',{class:'who'},h('b',{},fmt(x.date,{weekday:'short',day:'numeric',month:'long',year:'numeric'})),h('span',{class:'small muted'},desLine(x)+(x.produit?' · '+x.produit:''))),
+    h('span',{class:'small muted'},'Modifier'))));
+  return box;
+}
 function openDes(){location.hash='desinfection';S.des=true;S.suivi=false;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;render();window.scrollTo(0,0);}
-function desForm(existing){
-  const x=existing||{};
+function desForm(existing,preset){
+  const x=existing||{},pre=preset||{};
   const last=[...S.desinfections].sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]||{};
-  const iD=h('input',{type:'date',id:'d-date',value:x.date||todayIso()});
+  const iD=h('input',{type:'date',id:'d-date',value:x.date||pre.date||todayIso()});
   const iSess=h('select',{id:'d-sess'},h('option',{value:''},'Aucune session précise'),
-    [...S.sessions].filter(s=>!s.soustraitance).sort((a,b)=>String(b.debut||'').localeCompare(String(a.debut||''))).map(s=>h('option',{value:s.id},(s.titre||'Session')+' ('+fmt(s.debut,{day:'numeric',month:'short',year:'numeric'})+')')));
-  iSess.value=x.sessionId||'';
+    [...S.sessions].sort((a,b)=>String(b.debut||'').localeCompare(String(a.debut||''))).map(s=>h('option',{value:s.id},(s.titre||'Session')+' ('+fmt(s.debut,{day:'numeric',month:'short',year:'numeric'})+')')));
+  iSess.value=x.sessionId||pre.sessionId||'';
   const iProd=h('select',{id:'d-prod'},h('option',{value:''},'Non précisé'),DES_PROD.map(p=>h('option',{value:p},p)));
   iProd.value=x.produit!=null?x.produit:(last.produit||'');
   const num={};
@@ -1297,7 +1351,7 @@ function desForm(existing){
     const id=existing?existing.id:uid();
     const base=Object.assign({},x);DES_ZONES.forEach(z=>DES_AGE.forEach(a=>{delete base[z[0]+a[0]];}));
     try{
-      await put('desinfections/'+id,Object.assign(base,rec,{date:iD.value,sessionId:iSess.value,produit:iProd.value,vetements:!!iVet.value,observations:iObs.value.trim(),createdAt:x.createdAt||Date.now()}));
+      await put('desinfections/'+id,Object.assign(base,rec,{date:iD.value,sessionId:iSess.value,produit:iProd.value,vetements:!!iVet.value,observations:iObs.value.trim(),createdAt:x.createdAt||Date.now(),updatedAt:Date.now()}));
       m.close();toast('Registre mis à jour');
     }catch(e){save.disabled=false;}
   });
@@ -1310,6 +1364,7 @@ function desForm(existing){
     DES_ZONES.map(grid),
     field('Vêtements des mannequins nettoyés',iVet,null,'d-vet'),
     field('Observations',iObs,null,'d-obs'),
+    existing&&fmtStamp(x.updatedAt||x.createdAt)?h('p',{class:'small muted'},'Dernière modification : '+fmtStamp(x.updatedAt||x.createdAt)):null,
     err,h('div',{class:'actions'},h('span',{class:'grow'},left),h('button',{type:'button',class:'btn',onclick:()=>m.close()},'Annuler'),save)));
 }
 function exportDesCsv(y){
@@ -1359,7 +1414,7 @@ async function exportDesPdf(y){
   });
   const n=doc.getNumberOfPages();
   for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(110);
-    T('Document généré le '+new Date().toLocaleDateString('fr-FR')+'.',M,PH-7);T('Page '+i+' / '+n,PW-M,PH-7,{align:'right'});}
+    T('Registre mis à jour le '+new Date(Math.max(...list.map(r=>r.updatedAt||r.createdAt||0),0)||Date.now()).toLocaleDateString('fr-FR')+' · document généré le '+new Date().toLocaleDateString('fr-FR')+'.',M,PH-7);T('Page '+i+' / '+n,PW-M,PH-7,{align:'right'});}
   try{await S.dl.save({filename:'Registre desinfection '+y+'.pdf',data:doc.output('arraybuffer')});toast('Registre prêt');}
   catch(e){if(!e||e.code!=='declined')toast("Le téléchargement n'a pas pu aboutir.");}
 }
@@ -2041,7 +2096,7 @@ function reclForm(existing,preset){
     let st=iSt.value;if(iRd.value&&iRep.value.trim()&&st==='recue')st='cloturee';
     try{
       await put('reclamations/'+id,Object.assign({},x,{ref:x.ref||nextRef(iD.value.slice(0,4)),date:iD.value,sessionId:iSess.value,emetteur:iEm.value,nom:iNom.value.trim(),nature:iNat.value,canal:iCan.value,
-        objet:iObj.value.trim(),detail:iDet.value.trim(),accuseDate:iAck.value,reponse:iRep.value.trim(),reponseDate:iRd.value,statut:st,createdAt:x.createdAt||Date.now()}));
+        objet:iObj.value.trim(),detail:iDet.value.trim(),accuseDate:iAck.value,reponse:iRep.value.trim(),reponseDate:iRd.value,statut:st,createdAt:x.createdAt||Date.now(),updatedAt:Date.now()}));
       m.close();toast('Registre mis à jour');
     }catch(e){save.disabled=false;}
   });
@@ -2080,7 +2135,7 @@ function actForm(existing,preset){
     save.disabled=true;
     try{
       await put('actions/'+(existing?existing.id:uid()),Object.assign({},x,{type:'action',libelle:iL.value.trim(),origine:iO.value,responsable:iR.value.trim(),echeance:iE.value,statut:iS.value,efficacite:iF.value.trim(),sessionId:iSess.value,
-        doneAt:iS.value==='fait'?(x.doneAt||todayIso()):'',createdAt:x.createdAt||Date.now()}));
+        doneAt:iS.value==='fait'?(x.doneAt||todayIso()):'',createdAt:x.createdAt||Date.now(),updatedAt:Date.now()}));
       m.close();toast("Plan d'amélioration mis à jour");
     }catch(e){save.disabled=false;}
   });
@@ -2105,7 +2160,7 @@ function riskForm(existing){
   save.addEventListener('click',async()=>{
     if(!iL.value.trim()){err.textContent='Décrivez le risque.';iL.focus();return;}
     save.disabled=true;
-    try{await put('actions/'+(existing?existing.id:uid()),Object.assign({},x,{type:'risque',libelle:iL.value.trim(),proba:iP.value,gravite:iG.value,mesure:iM.value.trim(),statut:iS.value,createdAt:x.createdAt||Date.now()}));m.close();toast('Risque enregistré');}
+    try{await put('actions/'+(existing?existing.id:uid()),Object.assign({},x,{type:'risque',libelle:iL.value.trim(),proba:iP.value,gravite:iG.value,mesure:iM.value.trim(),statut:iS.value,createdAt:x.createdAt||Date.now(),updatedAt:Date.now()}));m.close();toast('Risque enregistré');}
     catch(e){save.disabled=false;}
   });
   const left=existing?[h('button',{type:'button',class:'btn danger',onclick:async()=>{if(!await confirmBox('Supprimer ce risque ?'))return;try{await del('actions/'+existing.id);m.close();}catch(e){}}},'Supprimer')]:[];

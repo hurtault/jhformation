@@ -3,7 +3,7 @@
   var ipc = window.jhIpc;
   if (!ipc) return;
   var cols = {}, subs = {};
-  Object.keys(ipc.data || {}).forEach(function (c) { cols[c] = ipc.data[c] || {}; subs[c] = []; });
+  Object.keys(ipc.data || {}).forEach(function (c) { cols[c] = JSON.parse(JSON.stringify(ipc.data[c] || {})); subs[c] = []; });
   function snap(name) {
     var o = cols[name] || {};
     return { docs: Object.keys(o).map(function (id) { return { id: id, data: function () { return JSON.parse(JSON.stringify(o[id])); } }; }) };

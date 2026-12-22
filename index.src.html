@@ -430,6 +430,27 @@ function sessStats(s){
   const signed=S.emargements.filter(e=>e.sessionId===s.id&&e.personId!=='f'&&e.status==='present').length;
   return {n,days,expected,signed,avis:avisOf(s.id).length};
 }
+function todoPanel(list){
+  try{
+    const today=iso(new Date()),add=(s,n)=>{const d=parseD(s);return iso(new Date(d.getFullYear(),d.getMonth(),d.getDate()+n));};
+    const items=[];
+    list.forEach(s=>{
+      const n=stagOf(s.id).length,t=s.titre||'Session sans titre';
+      if(s.debut&&s.debut>=today&&s.debut<=add(today,14)){
+        items.push({s,t,txt:(s.debut===today?"Commence aujourd'hui":'Commence le '+fmt(s.debut,{day:'numeric',month:'long'}))+(n?' · '+n+' stagiaire'+(n>1?'s':''):' : aucun stagiaire inscrit')});
+      }else if(s.fin&&s.fin<today&&s.fin>=add(today,-120)&&n){
+        const days=(s.jours||[]).length,expected=n*days*2,done=S.emargements.filter(e=>e.sessionId===s.id&&e.personId!=='f').length;
+        if(expected&&done<expected)items.push({s,t,txt:'Émargement incomplet : '+done+' demi-journée'+(done>1?'s':'')+' renseignée'+(done>1?'s':'')+' sur '+expected});
+        if(!avisOf(s.id).length)items.push({s,t,txt:'Aucun avis à chaud recueilli'});
+        if(add(s.fin,30)<=today&&!avisT(s.id,'froid').length)items.push({s,t,txt:'Avis à froid à recueillir (formation terminée depuis plus de 30 jours)'});
+      }
+    });
+    if(!items.length)return null;
+    return h('div',{class:'card',style:'margin-bottom:16px'},h('h3',{style:'margin:0 0 8px'},'À faire'),
+      h('div',{style:'display:grid;gap:6px'},items.slice(0,8).map(x=>h('button',{type:'button',class:'btn sm ghost',style:'justify-content:flex-start;text-align:left;height:auto;padding:8px 12px;white-space:normal',onclick:()=>go(x.s.id)},h('b',{},x.t),' · ',x.txt))),
+      items.length>8?h('p',{class:'small muted',style:'margin-top:6px'},(items.length-8)+' autre(s) rappel(s) non affiché(s).'):null);
+  }catch(e){return null;}
+}
 function viewHome(){
   const list=[...S.sessions].sort((a,b)=>String(b.debut||'').localeCompare(String(a.debut||'')));
   const main=h('main',{class:'wrap'},topbar(false),
@@ -451,6 +472,7 @@ function viewHome(){
       h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:()=>sessionForm()},'Créer ma première session')));
     return main;
   }
+  const td=todoPanel(list);if(td)main.append(td);
   const g=h('div',{class:'grid'});
   list.forEach(s=>{
     const st=sessStats(s),p=st.expected?st.signed/st.expected:0;
@@ -1526,7 +1548,7 @@ const eur=x=>(x||0).toLocaleString('fr-FR',{style:'currency',currency:'EUR'}).re
 function openBpf(){location.hash='bpf';S.des=false;S.suivi=false;S.bpf=true;S.sid=null;render();window.scrollTo(0,0);}
 function bpfCompute(y){
   const Y=String(y),rows=[],pub={},ori={},frm={},ids=new Set();
-  const tot={n:0,st:0,hs:0,hd:0,mt:0,miss:0};
+  const tot={n:0,st:0,hs:0,hd:0,mt:0,miss:0},g={n:0,st:0,hs:0};
   S.sessions.forEach(s=>{
     const days=(s.jours||[]).filter(j=>j.slice(0,4)===Y);
     if(!days.length)return;
@@ -1548,16 +1570,18 @@ function bpfCompute(y){
     }));
     const mt=(parseFloat(String(s.montant||'').replace(',','.'))||0)*days.length/(s.jours||[]).length;
     const pk=s.public||'',ok=s.origine||'',fk=s.formateur||'Formateur non renseigné';
-    if(!pk||!ok)tot.miss++;
-    (pub[pk]=pub[pk]||{n:0,st:0,hs:0});pub[pk].n++;pub[pk].st+=sc;pub[pk].hs+=hs;
+    // Cerfa 10443 : les actions confiées par un autre organisme vont au cadre G et non au cadre F
+    const conf=!!s.soustraitance||ok==='organisme';
+    if(!ok||(!conf&&!pk))tot.miss++;
+    const b=conf?g:(pub[pk]=pub[pk]||{n:0,st:0,hs:0});b.n++;b.st+=sc;b.hs+=hs;
     (ori[ok]=ori[ok]||{n:0,mt:0});ori[ok].n++;ori[ok].mt+=mt;
     (frm[fk]=frm[fk]||{n:0,hd:0});frm[fk].n++;frm[fk].hd+=hd;
     tot.n++;tot.st+=sc;tot.hs+=hs;tot.hd+=hd;tot.mt+=mt;ids.add(s.id);
-    rows.push({s,sc,hs,hd,mt,est:!hasRec,days:days.length});
+    rows.push({s,sc,hs,hd,mt,conf,est:!hasRec,days:days.length});
   });
   rows.sort((a,b)=>String(a.s.debut).localeCompare(String(b.s.debut)));
   const avis=stats(S.avis.filter(a=>ids.has(a.sessionId)&&isChaud(a)));
-  return {rows,pub,ori,frm,tot,avis};
+  return {rows,pub,g,ori,frm,tot,avis};
 }
 function bpfTable(head,rows,first){
   return h('div',{class:'tablewrap'},h('table',{style:'min-width:0'},
@@ -1589,7 +1613,8 @@ function viewBpf(){
   warns.forEach(w=>main.append(h('p',{class:'notice',style:'margin-top:12px'},w)));
   const sec=(title,node)=>h('div',{class:'grid',style:'margin-top:16px'},h('h2',{},title),node);
   const pl=Object.keys(r.pub).map(k=>[PUB[k]||'Non renseigné',String(r.pub[k].n),String(r.pub[k].st),fmtH(r.pub[k].hs)]);
-  main.append(sec('Stagiaires et heures-stagiaires par type de public',bpfTable(['Type de public','Sessions','Stagiaires','Heures-stagiaires'],pl)));
+  if(pl.length)main.append(sec('Cadre F-1 : vos propres stagiaires, par type de public',bpfTable(['Type de public','Sessions','Stagiaires','Heures-stagiaires'],pl)));
+  if(r.g.n)main.append(sec('Cadre G : formations confiées par un autre organisme (sous-traitance)',bpfTable(['Cadre','Sessions','Stagiaires','Heures-stagiaires'],[['Total cadre G',String(r.g.n),String(r.g.st),fmtH(r.g.hs)]])));
   const ol=Object.keys(r.ori).map(k=>[ORI[k]||'Non renseigné',String(r.ori[k].n),eur(r.ori[k].mt)]);
   main.append(sec('Produits par origine du paiement',bpfTable(['Origine','Sessions','Montant HT'],ol)));
   const fl=Object.keys(r.frm).map(k=>[k,String(r.frm[k].n),fmtH(r.frm[k].hd)]);
@@ -1635,8 +1660,9 @@ async function exportBpf(r,y){
     };
     draw(head,true);rows.forEach(rw=>draw(rw,false));
   };
-  table('Par type de public',[84,24,32,40],['Type de public','Sessions','Stagiaires','Heures-stagiaires'],
+  if(Object.keys(r.pub).length)table('Cadre F-1 : vos propres stagiaires',[84,24,32,40],['Type de public','Sessions','Stagiaires','Heures-stagiaires'],
     Object.keys(r.pub).map(k=>[PUB[k]||'Non renseigné',r.pub[k].n,r.pub[k].st,fmtH(r.pub[k].hs)]));
+  if(r.g.n)table('Cadre G : confiées par un autre organisme',[84,24,32,40],['Cadre','Sessions','Stagiaires','Heures-stagiaires'],[['Total cadre G',r.g.n,r.g.st,fmtH(r.g.hs)]]);
   table('Produits par origine du paiement',[100,30,50],['Origine','Sessions','Montant HT'],
     Object.keys(r.ori).map(k=>[ORI[k]||'Non renseigné',r.ori[k].n,eur(r.ori[k].mt)]));
   table('Heures de formation par formateur',[100,30,50],['Formateur','Sessions','Heures dispensées'],
@@ -1651,8 +1677,8 @@ async function exportBpf(r,y){
 }
 function exportBpfCsv(r,y){
   const q=v=>{v=String(v==null?'':v).replace(/\r?\n/g,' ');return /[;"]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
-  const rows=[['Session','Début','Fin','Formateur','Client','Type de public','Origine du paiement','Stagiaires','Heures-stagiaires','Heures dispensées','Montant HT','Source']].concat(r.rows.map(x=>[
-    x.s.titre||'',x.s.debut,x.s.fin,x.s.formateur||'',x.s.client||'',PUB[x.s.public]||'',ORI[x.s.origine]||'',x.sc,String(Math.round(x.hs*100)/100).replace('.',','),String(Math.round(x.hd*100)/100).replace('.',','),String(Math.round(x.mt*100)/100).replace('.',','),x.est?'Estimé':'Signatures']));
+  const rows=[['Session','Début','Fin','Formateur','Client','Type de public','Origine du paiement','Stagiaires','Heures-stagiaires','Heures dispensées','Montant HT','Source','Cadre BPF']].concat(r.rows.map(x=>[
+    x.s.titre||'',x.s.debut,x.s.fin,x.s.formateur||'',x.s.client||'',PUB[x.s.public]||'',ORI[x.s.origine]||'',x.sc,String(Math.round(x.hs*100)/100).replace('.',','),String(Math.round(x.hd*100)/100).replace('.',','),String(Math.round(x.mt*100)/100).replace('.',','),x.est?'Estimé':'Signatures',x.conf?'G':'F']));
   S.dl.save({filename:'Detail BPF '+y+'.csv',data:'\ufeff'+rows.map(a=>a.map(q).join(';')).join('\r\n')})
     .then(()=>toast('Détail exporté'),e=>{if(!e||e.code!=='declined')toast("L'export n'a pas pu aboutir.");});
 }

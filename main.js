@@ -116,7 +116,7 @@ function updInit() {
     if (updAsked) return; updAsked = true;
     const w = BrowserWindow.getAllWindows()[0];
     const r = await dialog.showMessageBox(w || undefined, { type: 'info', buttons: ['Redémarrer maintenant', 'Plus tard'], defaultId: 0, cancelId: 1,
-      title: 'JH Formation', message: 'Une nouvelle version (' + i.version + ') est prête.', detail: 'Vos données ne sont pas touchées. Vous pouvez aussi la laisser s\'installer à la prochaine fermeture.' });
+      title: 'JHFormation', message: 'Une nouvelle version (' + i.version + ') est prête.', detail: 'Vos données ne sont pas touchées. Vous pouvez aussi la laisser s\'installer à la prochaine fermeture.' });
     if (r.response === 0) { flush(); autoUpdater.quitAndInstall(false, true); }
   });
   updConfigure(true);
@@ -190,7 +190,7 @@ function setupIpc() {
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 900, minHeight: 600, title: 'JH Formation',
+    width: 1280, height: 860, minWidth: 900, minHeight: 600, title: 'JHFormation',
     icon: path.join(__dirname, 'icon.png'), backgroundColor: '#f5f7fb',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true }
   });
@@ -217,13 +217,13 @@ if (!lock) { app.quit(); } else {
   app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
   app.whenReady().then(() => {
     try { ensureDirs(); loadStore(); dailyBackup(); }
-    catch (e) { dialog.showErrorBox('JH Formation', 'Impossible de préparer le dossier de données :\n' + e.message); app.quit(); return; }
+    catch (e) { dialog.showErrorBox('JHFormation', 'Impossible de préparer le dossier de données :\n' + e.message); app.quit(); return; }
     setupIpc();
     updInit();
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: 'Fichier', submenu: [
-        { label: 'Ouvrir le dossier JH Formation', click: () => shell.openPath(ROOT) },
-        { label: 'Rechercher une mise à jour', click: async () => { await updCheck(); const w = BrowserWindow.getAllWindows()[0]; dialog.showMessageBox(w || undefined, { type: 'info', title: 'JH Formation', message: 'Version ' + app.getVersion(), detail: upd.msg || 'Aucune information.' }); } },
+        { label: 'Ouvrir le dossier de données', click: () => shell.openPath(ROOT) },
+        { label: 'Rechercher une mise à jour', click: async () => { await updCheck(); const w = BrowserWindow.getAllWindows()[0]; dialog.showMessageBox(w || undefined, { type: 'info', title: 'JHFormation', message: 'Version ' + app.getVersion(), detail: upd.msg || 'Aucune information.' }); } },
         { type: 'separator' }, { role: 'quit', label: 'Quitter' }] },
       { label: 'Affichage', submenu: [{ role: 'reload', label: 'Actualiser' }, { role: 'zoomIn', label: 'Agrandir' }, { role: 'zoomOut', label: 'Réduire' }, { role: 'resetZoom', label: 'Taille normale' }, { role: 'togglefullscreen', label: 'Plein écran' }] }
     ]));

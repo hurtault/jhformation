@@ -1,9 +1,9 @@
 {
   "name": "jh-formation",
-  "productName": "JH Formation",
+  "productName": "JHFormation",
   "version": "1.1.0",
   "description": "Gestion de formation : émargement, avis, documents, BPF, Qualiopi",
-  "author": "JH Formation",
+  "author": "JHFormation",
   "main": "main.js",
   "license": "UNLICENSED",
   "private": true,
@@ -20,7 +20,7 @@
   },
   "build": {
     "appId": "com.jhformation.gestion",
-    "productName": "JH Formation",
+    "productName": "JHFormation",
     "directories": {
       "output": "dist",
       "buildResources": "."
@@ -58,8 +58,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false,
-      "shortcutName": "JH Formation",
-      "artifactName": "JH-Formation-Installateur-${version}.${ext}"
+      "shortcutName": "JHFormation",
+      "artifactName": "JHFormation-Installateur-${version}.${ext}"
     },
     "publish": {
       "provider": "github",

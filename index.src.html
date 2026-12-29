@@ -1818,7 +1818,7 @@ function catForm(existing){
     save.disabled=true;
     try{
       await put('catalogue/'+(existing?existing.id:uid()),{titre:iT.value.trim(),categorie:iC.value.trim(),duree:iD.value.trim(),heures:iH.value.trim(),jours:iJ.value.trim(),
-        public:iP.value.trim(),prerequis:iR.value.trim(),url:iU.value.trim(),objectifs:iO.value.trim(),visible:iV.checked,ordre:c.ordre||0,createdAt:c.createdAt||Date.now()});
+        public:iP.value.trim(),prerequis:iR.value.trim(),url:iU.value.trim(),objectifs:iO.value.trim(),visible:iV.checked,ordre:c.ordre||0,createdAt:c.createdAt||Date.now(),...(c.fiche?{fiche:c.fiche}:{})});
       m.close();
     }catch(e){save.disabled=false;}
   });
@@ -1840,14 +1840,82 @@ const hm=m=>{const a=Math.floor(m/60),b=m%60;return a?a+' h'+(b?' '+String(b).pa
 const ficheTot=f=>f.seq.reduce((n,s)=>n+s.min,0);
 const FCOLS=[['t','Objectif(s) pédagogique(s)'],['cont','Contenus abordés'],['frm','Ce que fait le formateur'],['stg','Ce que font les stagiaires'],['moy','Moyens et ressources'],['ev',"Évaluation : modalités"],['ind','Indicateurs de réussite']];
 const FINFOS=[['public','Public'],['prerequis','Prérequis'],['duree','Durée'],['modalites','Modalités pédagogiques'],['moyens','Moyens'],['evaluation','Évaluation et validation']];
+const ficheDe=x=>x.fiche||FICHES[x.id]||null;
+const ficheVide=x=>({public:x.public||'',prerequis:x.prerequis||'',duree:x.duree||'',modalites:'',moyens:'',evaluation:'',objectifs:String(x.objectifs||'').split('\n').filter(Boolean),note:'',seq:[]});
+function ficheEdit(x,mode){
+  const base=ficheDe(x)||ficheVide(x);
+  let dirty=false,m;
+  const zone=(v,rows)=>h('textarea',{rows:String(rows||2)},v||'');
+  const bloc=(label,el)=>h('label',{class:'field'},h('span',{class:'small'},label),el);
+  const infos={};
+  FINFOS.forEach(([k])=>infos[k]=zone(base[k],k==='moyens'||k==='evaluation'?3:1));
+  const obj=zone((base.objectifs||[]).join('\n'),5),note=zone(base.note,3);
+  const list=h('div',{class:'grid'}),tot=h('p',{class:'small'});
+  const SCH=[['obj','Objectif pédagogique'],['cont','Contenus abordés'],['frm','Ce que fait le formateur'],['stg','Ce que font les stagiaires'],['moy','Moyens et ressources'],['ev','Évaluation : modalités'],['ind','Indicateurs de réussite']];
+  let rows=base.seq.map(s=>Object.assign({},s));
+  const total=()=>{tot.textContent='Total des séquences : '+hm(rows.reduce((n,s)=>n+(+s.min||0),0));};
+  const draw=open=>{
+    list.textContent='';
+    rows.forEach((s,i)=>{
+      const titre=h('b',{}),sum=()=>{titre.textContent='Jour '+s.j+' · '+(s.t||'Nouvelle séquence')+' · '+hm(+s.min||0);};
+      const inp=(k,type,extra)=>{const el=h('input',Object.assign({type,value:String(s[k]==null?'':s[k])},extra||{}));
+        el.addEventListener('input',()=>{s[k]=type==='number'?Math.max(0,parseInt(el.value,10)||0):el.value;dirty=true;sum();total();});return el;};
+      const champs=SCH.map(([k,l])=>{const el=zone(s[k],2);el.addEventListener('input',()=>{s[k]=el.value;dirty=true;});return bloc(l,el);});
+      const move=d=>{const j=i+d;if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]];dirty=true;draw(rows[j]);};
+      const det=h('details',{class:'card'},h('summary',{},titre),h('div',{class:'grid',style:'margin-top:10px'},
+        bloc('Titre de la séquence',inp('t','text')),
+        h('div',{class:'two'},bloc('Jour',inp('j','number',{min:'1'})),bloc('Durée (minutes)',inp('min','number',{min:'0',step:'5'}))),
+        ...champs,
+        h('div',{class:'toolbar',style:'margin:0;flex-wrap:wrap'},
+          h('button',{type:'button',class:'btn sm',onclick:()=>move(-1)},'Monter'),
+          h('button',{type:'button',class:'btn sm',onclick:()=>move(1)},'Descendre'),
+          h('button',{type:'button',class:'btn sm danger',onclick:async()=>{if(!await confirmBox('Supprimer la séquence « '+(s.t||'sans titre')+' » ?'))return;rows.splice(rows.indexOf(s),1);dirty=true;draw();}},'Supprimer la séquence'))));
+      if(open===s)det.open=true;
+      sum();list.append(det);
+    });
+    total();
+  };
+  const quitter=async()=>{if(dirty&&!await confirmBox('Quitter sans enregistrer vos modifications ?','Quitter'))return;m.close0();if(ficheDe(x))ficheModal(x,mode);};
+  const enregistrer=async btn=>{
+    const f={objectifs:obj.value.split('\n').map(v=>v.trim()).filter(Boolean),note:note.value.trim(),modifie:Date.now(),
+      seq:rows.map(s=>({j:Math.max(1,parseInt(s.j,10)||1),t:s.t||'',obj:s.obj||'',cont:s.cont||'',frm:s.frm||'',stg:s.stg||'',moy:s.moy||'',ev:s.ev||'',ind:s.ind||'',min:+s.min||0})).sort((a,b)=>a.j-b.j)};
+    FINFOS.forEach(([k])=>f[k]=infos[k].value.trim());
+    btn.disabled=true;
+    const data=Object.assign({},x,{fiche:f});delete data.id;
+    try{await put('catalogue/'+x.id,data);x=Object.assign({id:x.id},data);toast('Enregistré');retour0();}catch(e){btn.disabled=false;}
+  };
+  const retour0=()=>{m.close0();ficheModal(x,mode);};
+  const bouton=()=>{const b=h('button',{type:'button',class:'btn primary'},'Enregistrer');b.addEventListener('click',()=>enregistrer(b));return b;};
+  const actions=()=>h('div',{class:'toolbar',style:'margin:0;flex-wrap:wrap'},bouton(),h('button',{type:'button',class:'btn',onclick:quitter},'Annuler'));
+  const body=h('div',{class:'grid'},actions(),
+    h('h3',{},'Informations générales (synopsis)'),
+    ...FINFOS.map(([k,l])=>bloc(l,infos[k])),
+    bloc('Objectifs (un par ligne)',obj),
+    h('h3',{},'Séquences (programme et déroulé)'),
+    h('p',{class:'small muted'},'Touchez une séquence pour la modifier.'),list,
+    h('button',{type:'button',class:'btn',onclick:()=>{const s={j:rows.length?rows[rows.length-1].j:1,t:'',min:30};rows.push(s);dirty=true;draw(s);}},'+ Ajouter une séquence'),
+    tot,bloc('Remarque imprimée en bas des documents',note),
+    x.fiche&&FICHES[x.id]?h('button',{type:'button',class:'btn sm danger',onclick:async()=>{
+      if(!await confirmBox('Effacer vos modifications et revenir au texte d’origine ?','Revenir à l’origine'))return;
+      const data=Object.assign({},x);delete data.id;delete data.fiche;
+      try{await put('catalogue/'+x.id,data);x=Object.assign({id:x.id},data);retour0();}catch(e){}
+    }},'Revenir au texte d’origine'):null,
+    actions());
+  body.addEventListener('input',()=>{dirty=true;});
+  draw();
+  m=modal('Modifier · '+x.titre,body,'fiche');
+  m.close0=m.close;m.close=quitter;
+  const bx=m.el.querySelector('.x'),nx=bx.cloneNode(true);nx.addEventListener('click',quitter);bx.replaceWith(nx);
+}
 function ficheModal(x,mode){
-  const f=FICHES[x.id];if(!f)return;
+  const f=ficheDe(x);if(!f)return;
   const line=(l,v)=>v?h('p',{class:'small'},h('b',{},l+' : '),v):null;
   const body=h('div',{class:'grid'});
   body.append(h('div',{class:'toolbar',style:'margin:0;flex-wrap:wrap'},
     h('button',{type:'button',class:'btn sm primary',onclick:()=>fichePdf(x,mode)},'Télécharger en PDF'),
+    h('button',{type:'button',class:'btn sm',onclick:()=>{m.close();ficheEdit(x,mode);}},'Modifier'),
     h('button',{type:'button',class:'btn sm',onclick:()=>{m.close();ficheModal(x,mode==='syn'?'der':'syn');}},mode==='syn'?'Voir le déroulé':'Voir le synopsis')),
-    h('p',{class:'small muted'},'À relire et valider avant diffusion. '+f.note));
+    h('p',{class:'small muted'},x.fiche?'Version modifiée par vous. '+(f.note||''):'À relire et valider avant diffusion. '+f.note));
   if(mode==='syn'){
     FINFOS.forEach(([k,l])=>body.append(line(l,f[k])||''));
     body.append(h('h3',{},'Objectifs'),h('ul',{class:'small'},...f.objectifs.map(o=>h('li',{},o))),h('h3',{},'Programme'));
@@ -1865,7 +1933,7 @@ function ficheModal(x,mode){
 }
 const pdfTxt=v=>String(v==null?'':v).replace(/→/g,'>').replace(/≥/g,'>=').replace(/≤/g,'<=').replace(/\u202f/g,' ');
 async function fichePdf(x,mode){
-  const f=FICHES[x.id];
+  const f=ficheDe(x);
   if(!S.dl){toast('Le téléchargement est indisponible dans cette vue.');return;}
   const land=mode==='der',PW=land?297:210,PH=land?210:297,M=10,W=PW-2*M;
   const doc=new window.jspdf.jsPDF({orientation:land?'landscape':'portrait',unit:'mm',format:'a4'});
@@ -1911,11 +1979,11 @@ async function fichePdf(x,mode){
     });
     yy+=2;para('Total des séquences : '+hm(ficheTot(f)),true);
   }
-  para(f.note,false,7.5);
+  if(f.note)para(f.note,false,7.5);
   const n=doc.getNumberOfPages();
   for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(110);
     doc.text((cfg().of||'JHFormation')+' · document généré le '+new Date().toLocaleDateString('fr-FR'),M,PH-6);doc.text('Page '+i+' / '+n,PW-M,PH-6,{align:'right'});}
-  try{await S.dl.save({filename:(mode==='syn'?'Synopsis ':'Deroule ')+x.id+'.pdf',data:doc.output('arraybuffer')});toast('Document prêt');}
+  try{await S.dl.save({filename:(mode==='syn'?'Synopsis ':'Deroule ')+(FICHES[x.id]?x.id:String(x.titre).replace(/[^\p{L}\p{N} ]+/gu,' ').trim())+'.pdf',data:doc.output('arraybuffer')});toast('Document prêt');}
   catch(e){if(!e||e.code!=='declined')toast("Le téléchargement n'a pas pu aboutir.");}
 }
 
@@ -1937,8 +2005,8 @@ function viewCat(){
       l.append(h('div',{class:'row static',style:'grid-template-columns:1fr'},
         h('div',{class:'who'},h('b',{},x.titre),h('span',{class:'small muted'},[x.duree,x.jours].filter(Boolean).join(' · ')||'Durée non renseignée')),
         h('div',{class:'toolbar',style:'margin:0;flex-wrap:wrap'},
-          FICHES[x.id]?h('button',{type:'button',class:'btn sm',onclick:()=>ficheModal(x,'syn')},'Synopsis'):null,
-          FICHES[x.id]?h('button',{type:'button',class:'btn sm',onclick:()=>ficheModal(x,'der')},'Déroulé pédagogique'):null,
+          ficheDe(x)?h('button',{type:'button',class:'btn sm',onclick:()=>ficheModal(x,'syn')},'Synopsis'):null,
+          ficheDe(x)?h('button',{type:'button',class:'btn sm',onclick:()=>ficheModal(x,'der')},'Déroulé pédagogique'):h('button',{type:'button',class:'btn sm',onclick:()=>ficheEdit(x,'der')},'Créer le déroulé'),
           x.visible===false?h('span',{class:'pill warn'},'Masquée'):null,
           h('button',{type:'button',class:'btn sm primary',onclick:()=>sessionForm(null,{titre:x.titre,heures:x.heures?String(x.heures):'',objectifs:x.objectifs||''})},'Créer une session'),
           h('button',{type:'button',class:'btn sm',onclick:()=>catForm(x)},'Modifier'))));

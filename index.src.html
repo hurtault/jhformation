@@ -451,11 +451,16 @@ function todoPanel(list){
       items.length>8?h('p',{class:'small muted',style:'margin-top:6px'},(items.length-8)+' autre(s) rappel(s) non affiché(s).'):null);
   }catch(e){return null;}
 }
+const BOITE=[["Mes supports de formation", [["Habilitation électrique : électriciens (3 jours)", "https://claude.ai/artifact/8FU3tVSBL4t4cPDxngEg3E"], ["Habilitation électrique : non-électriciens (2 jours)", "https://claude.ai/artifact/54Rro7xDFB6x2pQqmees5e"]]], ["Mon site et mon catalogue", [["jhformation.com", "https://jhformation.com/"], ["Catalogue en ligne", "https://jhformation.catalogueformpro.com/"]]], ["Mon bureau", [["Mes mails (Gmail)", "https://mail.google.com/"], ["Mon agenda", "https://calendar.google.com/"], ["Mes fichiers (Drive)", "https://drive.google.com/"], ["Déclarer le BPF", "https://www.monactiviteformation.emploi.gouv.fr/"]]]];
+function boiteModal(){
+  modal('Ma boîte',h('div',{class:'grid'},BOITE.map(g=>h('div',{class:'grid',style:'gap:8px'},h('h3',{},g[0]),g[1].map(l=>h('a',{class:'btn',href:l[1],target:'_blank',rel:'noopener',style:'justify-content:flex-start;white-space:normal;padding:10px 16px'},l[0]))))));
+}
 function viewHome(){
   const list=[...S.sessions].sort((a,b)=>String(b.debut||'').localeCompare(String(a.debut||'')));
   const main=h('main',{class:'wrap'},topbar(false),
     h('div',{class:'headrow'},h('h1',{},'Mes sessions'),
       h('div',{class:'toolbar',style:'margin:0'},
+        h('button',{type:'button',class:'btn',onclick:()=>boiteModal()},'Ma boîte'),
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openCat()},'Catalogue'),
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openSuivi()},'Suivi et CA'),
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openBpf()},'Rapport BPF'),

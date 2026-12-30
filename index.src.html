@@ -462,6 +462,7 @@ function viewHome(){
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openQual()},'Qualité'),
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>openDes()},'Désinfection'),
         S.desk&&relayOn()?h('button',{type:'button',class:'btn',disabled:TT.sync.busy,onclick:()=>relaySync(true),title:TT.sync.err||(TT.sync.ts?'Dernière synchronisation : '+fmtTs(TT.sync.ts):'')},TT.sync.busy?'Synchronisation…':'Récupérer les réponses'):null,
+        h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>dataModal()},'Mes données'),
         h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>settingsForm()},'Paramètres'),
         h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:()=>sessionForm()},'+ Nouvelle session'))),
     statusNotice());
@@ -620,7 +621,7 @@ function sessionForm(existing,preset){
     h('div',{class:'grid','data-s':'1'},stSel),
     fT,
     cliSel,
-    field('Organisme ou client',iC,null,'f-client'),
+    field('Organisme ou client',(iC.setAttribute('list','f-ents'),iC),null,'f-client'),entDatalist('f-ents'),
     D(h('div',{class:'two'},field('Lieu',iL,null,'f-lieu'),field('Formateur',iF,null,'f-form'))),
     h('div',{class:'two'},field('Premier jour',iD,null,'f-debut'),field('Dernier jour',iE,null,'f-fin')),
     h('div',{class:'field'},h('span',{class:'lbl'},'Jours de formation'),chips,
@@ -697,7 +698,9 @@ function stagForm(s,existing){
       await del('stagiaires/'+existing.id);m.close();
     }catch(e){}
   }},'Retirer')]:[];
-  m=modal(existing?'Modifier le stagiaire':'Ajouter un stagiaire',h('div',{class:'grid'},
+  iN.setAttribute('list','g-ppl');
+  iN.addEventListener('change',()=>{const p=pplList().find(x=>norm(x.nom)===norm(iN.value));if(!p)return;if(!iE.value)iE.value=p.entreprise||'';if(!iM.value)iM.value=p.email||'';});
+  m=modal(existing?'Modifier le stagiaire':'Ajouter un stagiaire',h('div',{class:'grid'},h('datalist',{id:'g-ppl'},pplList().map(p=>h('option',{value:p.nom},p.entreprise||''))),
     field('Nom et prénom',iN,null,'g-nom'),field('Entreprise',iE,null,'g-ent'),field('E-mail',iM,null,'g-mail'),field("Résultat de l'évaluation des acquis",iR,'Figure sur le certificat de réalisation.','g-res'),qual,err,
     h('div',{class:'actions'},h('span',{class:'grow'},left),h('button',{type:'button',class:'btn',onclick:()=>m.close()},'Annuler'),save)));
 }
@@ -712,7 +715,8 @@ function stagBulk(s){
     try{
       for(const l of lines){
         const p=l.split(/[;\t]/).map(x=>x.trim());
-        await put('stagiaires/'+uid(),{sessionId:s.id,nom:p[0],entreprise:p[1]||'',email:p[2]||'',createdAt:Date.now()});
+        const a=pplList().find(x=>norm(x.nom)===norm(p[0]))||{};
+        await put('stagiaires/'+uid(),{sessionId:s.id,nom:p[0],entreprise:p[1]||a.entreprise||'',email:p[2]||a.email||'',createdAt:Date.now()});
       }
       m.close();toast(lines.length+' stagiaire'+(lines.length>1?'s ajoutés':' ajouté'));
     }catch(e){save.disabled=false;}
@@ -1107,6 +1111,7 @@ function tabDocs(s,st){
   const box=h('div',{});
   box.append(h('div',{class:'toolbar'},h('div',{class:'seg',role:'group','aria-label':'Type de document'},
     Object.keys(DOCS).map(k=>h('button',{type:'button','aria-pressed':String(S.docType===k),onclick:()=>{S.docType=k;render();}},DOCS[k])))));
+  box.prepend(convBox(s));
   if(!st.length){box.append(h('div',{class:'card empty'},h('h3',{},"Ajoutez d'abord les stagiaires"),
     h('button',{type:'button',class:'btn primary',onclick:()=>{S.tab='stagiaires';render();}},'Aller aux stagiaires')));return box;}
   if(!S.dl){box.append(h('p',{class:'notice'},'La génération de documents nécessite un compte connecté à claude.ai : le téléchargement est indisponible dans cette vue.'));}
@@ -1131,7 +1136,8 @@ function tabDocs(s,st){
       h('div',{class:'av'},initials(x.nom)),
       h('div',{class:'who'},h('b',{},x.nom),h('span',{class:'small muted'},x.entreprise||' ')),
       h('div',{class:'toolbar',style:'margin:0;justify-content:flex-end'},pill,
-        h('button',{type:'button',class:'btn sm',disabled:!S.dl,onclick:()=>exportDocs(s,t,[x])},'PDF'))));
+        h('button',{type:'button',class:'btn sm',disabled:!S.dl,onclick:()=>exportDocs(s,t,[x])},'PDF'),
+        h('button',{type:'button',class:'btn sm',onclick:()=>mailDoc(s,t,x)},'E-mail'))));
   });
   box.append(l);return box;
 }
@@ -1993,8 +1999,8 @@ function viewCat(){
     h('div',{class:'headrow'},h('div',{},h('h1',{},'Catalogue de formations'),h('p',{class:'muted small'},'Vos formations types. Elles préremplissent les nouvelles sessions.')),
       h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:()=>catForm()},'+ Nouvelle formation')));
   main.append(h('div',{class:'card',style:'margin-bottom:12px'},
-    h('p',{class:'small muted',style:'margin-bottom:8px'},"Le catalogue en ligne de votre site est séparé de cette liste : ici, ce sont les formations types qui préremplissent vos sessions."),
-    h('a',{class:'btn sm',href:catUrl(c),target:'_blank',rel:'noopener'},'Ouvrir le catalogue en ligne')));
+    h('p',{class:'small muted',style:'margin-bottom:8px'},"La page Digiforma disparaîtra probablement avec l'abonnement : copiez ce catalogue sur votre site."),
+    h('div',{class:'toolbar',style:'margin:0;flex-wrap:wrap'},h('button',{type:'button',class:'btn sm primary',onclick:siteModal},'Copier mon catalogue pour le site'),h('a',{class:'btn sm',href:catUrl(c),target:'_blank',rel:'noopener'},'Catalogue Digiforma actuel'))));
   if(!S.loaded.catalogue&&!S.err){main.append(h('p',{class:'muted'},'Chargement…'));return main;}
   if(!S.catalogue.length){main.append(h('div',{class:'card empty'},h('h3',{},'Catalogue vide'),h('p',{},'Ajoutez vos formations pour créer des sessions en un clic.')));return main;}
   const groups={};
@@ -2137,6 +2143,306 @@ function tabQual(s,st){
     box.append(g);
   }
   return box;
+}
+
+/* ---------- Annuaire : entreprises et personnes (rangés dans les réglages) ---------- */
+const entList=()=>S.settings.filter(x=>String(x.id).startsWith('ent_')).sort((a,b)=>String(a.nom).localeCompare(String(b.nom),'fr'));
+const pplList=()=>S.settings.filter(x=>String(x.id).startsWith('ppl_')).sort((a,b)=>String(a.nom).localeCompare(String(b.nom),'fr'));
+const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const entOf=n=>entList().find(e=>norm(e.nom)===norm(n))||null;
+const without=o=>{const r=Object.assign({},o);delete r.id;return r;};
+const entDatalist=id=>h('datalist',{id},entList().map(e=>h('option',{value:e.nom})));
+
+/* ---------- Convention (entreprise) et contrat (particulier) ---------- */
+const convDates=s=>s.debut===s.fin?'le '+fmtLong(s.debut):'du '+fmt(s.debut,{day:'numeric',month:'long',year:'numeric'})+' au '+fmt(s.fin,{day:'numeric',month:'long',year:'numeric'});
+const catOfSession=s=>S.catalogue.find(c=>norm(c.titre)===norm(s.titre))||null;
+function convForm(s){
+  const c=cfg(),v=s.conv||{},cat=catOfSession(s),f=cat?ficheDe(cat):null,prev=[...S.sessions].reverse().find(x=>x.conv),p=(prev&&prev.conv)||{};
+  const mk=(id,val,ph)=>h('input',{type:'text',id,value:val||'',placeholder:ph||''});
+  const ta=(id,val,ph,r)=>h('textarea',{id,rows:r||'2',placeholder:ph||''},val||'');
+  const iType=h('select',{id:'cv-type'},h('option',{value:'entreprise'},'Entreprise ou organisme : convention'),h('option',{value:'particulier'},'Particulier à ses frais : contrat de formation'));
+  iType.value=v.type||(s.origine==='particulier'?'particulier':'entreprise');
+  const e0=entOf(v.nom||s.client)||{};
+  const iN=mk('cv-nom',v.nom||s.client,'Raison sociale ou nom et prénom'),iAd=mk('cv-adr',v.adresse||e0.adresse,'Adresse complète'),iSi=mk('cv-siret',v.siret||e0.siret),
+    iRep=mk('cv-rep',v.rep||e0.rep,'Nom et fonction du signataire'),iEm=mk('cv-email',v.email||e0.email,'contact@entreprise.fr'),
+    iPrix=mk('cv-prix',v.prix||s.montant,'Ex. 900'),iTva=mk('cv-tva',v.tva!=null?v.tva:c.tvaMention,'Mention TVA, telle que sur vos factures'),
+    iPay=ta('cv-pay',v.paiement||p.paiement,'Ex. Règlement à 30 jours à réception de facture'),
+    iAnn=ta('cv-ann',v.annulation!=null?v.annulation:p.annulation,'Conditions de report et d’annulation (facultatif)'),
+    iPub=mk('cv-public',v.publicVise||(cat&&cat.public)||(f&&f.public)),iPre=mk('cv-pre',v.prerequis||(cat&&cat.prerequis)||(f&&f.prerequis),'Aucun, ou à préciser'),
+    iMoy=ta('cv-moy',v.moyens||(f&&[f.modalites,f.moyens].filter(Boolean).join(' '))||p.moyens,'Moyens pédagogiques et techniques','3'),
+    iEv=ta('cv-eval',v.evaluation||(f&&f.evaluation)||p.evaluation,"Suivi de l'exécution, évaluation et sanction",'3'),
+    iQf=mk('cv-qualif',v.qualif||c.qualifFormateur,'Titres et références du formateur'),
+    iEff=mk('cv-eff',v.effectif||(nbStag(s)||''),'Nombre de participants');
+  const iMa=mk('cv-mon-adr',c.adresse,'Adresse de votre organisme');
+  const err=h('p',{class:'small',style:'color:var(--bad)',role:'alert'});
+  iN.setAttribute('list','cv-ents');
+  iN.addEventListener('change',()=>{const e=entOf(iN.value);if(!e)return;iAd.value=e.adresse||'';iSi.value=e.siret||'';iRep.value=e.rep||'';iEm.value=e.email||'';});
+  let m;
+  const read=()=>({type:iType.value,nom:iN.value.trim(),adresse:iAd.value.trim(),siret:iSi.value.trim(),rep:iRep.value.trim(),email:iEm.value.trim(),prix:iPrix.value.trim(),tva:iTva.value.trim(),paiement:iPay.value.trim(),annulation:iAnn.value.trim(),publicVise:iPub.value.trim(),prerequis:iPre.value.trim(),moyens:iMoy.value.trim(),evaluation:iEv.value.trim(),qualif:iQf.value.trim(),effectif:String(iEff.value).trim()});
+  const go_=async()=>{
+    err.textContent='';const d=read();
+    const need=[[iMa.value.trim(),'votre propre adresse'],[d.nom,'le nom du client'],[d.adresse,"l'adresse du client"],[d.prix,'le prix'],[d.paiement,'les modalités de règlement'],[d.effectif,"l'effectif"],[s.objectifs,'les objectifs (bouton « Modifier » de la session)'],[d.moyens,'les moyens pédagogiques'],[d.evaluation,"le suivi et l'évaluation"]];
+    if(d.type==='particulier')need.push([d.prerequis,'les prérequis'],[d.qualif,'les références du formateur']);
+    const miss=need.filter(x=>!x[0]).map(x=>x[1]);
+    if(miss.length){err.textContent='Il manque : '+miss.join(', ')+'.';return;}
+    if(!pdfReady())return;
+    try{
+      await put('sessions/'+s.id,Object.assign({},without(s),{conv:d}));
+      if(d.type==='entreprise'){const e=entOf(d.nom);await put('settings/'+(e?e.id:'ent_'+uid()),Object.assign({},e?without(e):{},{nom:d.nom,adresse:d.adresse,siret:d.siret,rep:d.rep,email:d.email}));}
+      await put('settings/main',Object.assign({},cfg(),{tvaMention:d.tva,qualifFormateur:d.qualif,adresse:iMa.value.trim()}));
+      await exportConv(Object.assign({},s,{conv:d}));m.close();
+    }catch(e){console.error(e);}
+  };
+  m=modal('Convention ou contrat',h('div',{class:'grid'},entDatalist('cv-ents'),
+    field('Type de document',iType,null,'cv-type'),field('Adresse de votre organisme',iMa,null,'cv-mon-adr'),field('Client',iN,null,'cv-nom'),field('Adresse',iAd,null,'cv-adr'),
+    h('div',{class:'two'},field('SIRET (entreprise)',iSi,null,'cv-siret'),field('Représenté par',iRep,null,'cv-rep')),field('E-mail',iEm,null,'cv-email'),
+    h('div',{class:'two'},field('Prix HT (€)',iPrix,null,'cv-prix'),field('Effectif formé',iEff,null,'cv-eff')),field('Mention TVA',iTva,null,'cv-tva'),
+    field('Modalités de règlement',iPay,null,'cv-pay'),field('Annulation et report',iAnn,null,'cv-ann'),
+    h('div',{class:'two'},field('Public visé',iPub,null,'cv-public'),field('Prérequis',iPre,null,'cv-pre')),
+    field('Moyens pédagogiques et techniques',iMoy,null,'cv-moy'),field('Suivi, évaluation et sanction',iEv,null,'cv-eval'),field('Formateur : titres et références',iQf,'Obligatoire pour un particulier.','cv-qualif'),
+    h('p',{class:'small muted'},'Modèle à faire relire une fois (comptable ou juriste) avant le premier envoi.'),
+    err,h('div',{class:'actions'},h('button',{type:'button',class:'btn',onclick:()=>m.close()},'Annuler'),h('button',{type:'button',class:'btn primary',onclick:go_},'Enregistrer et créer le PDF'))));
+}
+function drawConv(doc,s){
+  const d=s.conv,part=d.type==='particulier',id=ident(s),k=pdfKit(doc,s,part?'CONTRAT DE FORMATION PROFESSIONNELLE':'CONVENTION DE FORMATION PROFESSIONNELLE',part?'Articles L.6353-3 à L.6353-7 du Code du travail':'Articles L.6353-1, L.6353-2 et D.6353-1 du Code du travail');
+  const c=cfg(),prix=eur(parseFloat(String(d.prix).replace(/\s/g,'').replace(',','.'))||0);
+  k.p('Entre les soussignés :',10,true);
+  k.p("L'organisme de formation : "+id.name+(id.siret?', SIRET '+id.siret:'')+(id.nda?", déclaration d'activité n° "+id.nda:'')+(c.adresse?', '+c.adresse:(id.lieu?', '+id.lieu:''))+(s.formateur?', représenté par '+s.formateur:'')+'.',10);
+  k.p((part?'Le stagiaire : ':'Le client : ')+d.nom+', '+d.adresse+(d.siret&&!part?', SIRET '+d.siret:'')+(d.rep&&!part?', représenté par '+d.rep:'')+'.',10);
+  const art=(n,t)=>k.h2('Article '+n+' : '+t);let n=1;
+  art(n++,'Objet');k.p("Réalisation de l'action de formation « "+s.titre+' ». Catégorie (article L.6313-1) : action de formation.');
+  k.p('Objectifs :',9.5,true);k.p(s.objectifs);
+  k.p('Contenu : voir le programme en annexe.');
+  art(n++,'Public, prérequis et effectif');k.p('Public visé : '+(d.publicVise||'salariés ou personnes concernées par le thème')+'. Prérequis : '+(d.prerequis||'aucun')+'. Effectif : '+d.effectif+' personne(s).');
+  art(n++,'Durée, période, horaires et lieu');k.p('Durée : '+fmtH(plannedHours(s))+', '+convDates(s)+' ('+(s.jours||[]).length+' jour(s)). '+[s.hm?'Matin : '+s.hm:'',s.ha?'après-midi : '+s.ha:''].filter(Boolean).join(', ')+'. Lieu : '+(s.lieu||'à préciser')+'. Modalité : présentiel.');
+  art(n++,'Moyens pédagogiques et techniques');k.p(d.moyens);
+  art(n++,'Suivi, évaluation et sanction');k.p(d.evaluation);k.p("L'exécution est justifiée par les feuilles d'émargement signées par demi-journée. Un certificat de réalisation est remis à l'issue de la formation.");
+  if(d.qualif){art(n++,'Formateur');k.p((s.formateur?s.formateur+' : ':'')+d.qualif);}
+  art(n++,'Prix et règlement');k.p('Prix : '+prix+' HT.'+(d.tva?' '+d.tva.replace(/\.$/,'')+'.':'')+' Modalités de règlement : '+d.paiement);
+  if(part){
+    art(n++,'Délai de rétractation');k.p("Le stagiaire dispose d'un délai de dix jours à compter de la signature du présent contrat pour se rétracter, par lettre recommandée avec avis de réception (article L.6353-5). Aucune somme ne peut être exigée avant l'expiration de ce délai. À son terme, il ne peut être payé plus de 30 % du prix convenu ; le solde est échelonné au fur et à mesure du déroulement de la formation (article L.6353-6).");
+    art(n++,'Abandon et force majeure');k.p("Si le stagiaire est empêché de suivre la formation par suite de force majeure dûment reconnue, il peut résilier le contrat ; seules les prestations effectivement dispensées sont alors dues, au prorata de leur valeur (article L.6353-7).");
+  }
+  art(n++,'Non-réalisation de la prestation');k.p("En cas de réalisation partielle ou d'absence de réalisation du fait de l'organisme, celui-ci rembourse au cocontractant les sommes indûment perçues (article L.6354-1).");
+  if(d.annulation){art(n++,'Annulation et report');k.p(d.annulation);}
+  art(n++,'Différends');k.p('En cas de différend, les parties recherchent une solution amiable avant toute saisine de la juridiction compétente.');
+  k.need(55);k.y+=6;k.p('Fait à '+(id.lieu||'...............................')+', en deux exemplaires, le '+new Date().toLocaleDateString('fr-FR')+'.',10);
+  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text("Pour l'organisme de formation",k.M,k.y+3);doc.text(part?'Le stagiaire':'Pour le client (signature et cachet)',115,k.y+3);
+  if(id.cachet){const g=signOf();if(g){const w=55,hh=w*g.h/g.w;doc.addImage(g.d,'JPEG',k.M,k.y+6,w,hh);}}
+  doc.addPage();k.y=20;
+  k.p('Annexe : programme de la formation « '+s.titre+' »',12,true);
+  const cat=catOfSession(s),f=cat?ficheDe(cat):null;
+  if(f&&f.seq&&f.seq.length)k.table([25,155],['Durée','Contenus'],f.seq.map(q=>[hm(q.min),[q.t,q.cont].filter(Boolean).join(' : ')]));
+  else k.p(s.objectifs);
+  const st=stagOf(s.id);if(st.length){k.h2('Participants');k.p(st.map(x=>x.nom).join(', '));}
+  pdfFinish(doc,id.name+'.');
+}
+const convName=s=>(s.conv.type==='particulier'?'Contrat ':'Convention ')+safeName(s.conv.nom)+' '+s.debut+'.pdf';
+async function exportConv(s){
+  if(!pdfReady())return;
+  const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+  drawConv(doc,s);await pdfSave(doc,convName(s),s.conv.type==='particulier'?'Contrat prêt':'Convention prête');
+}
+
+/* ---------- Envoi par e-mail : brouillon Gmail prérempli ---------- */
+function mailModal(to,subject,text,pdf){
+  const iTo=h('input',{type:'email',id:'ml-to',value:to||''}),iSu=h('input',{type:'text',id:'ml-su',value:subject}),iTx=h('textarea',{id:'ml-tx',rows:'9'},text);
+  const link=h('a',{class:'btn primary',target:'_blank',rel:'noopener',href:'#'},'2. Ouvrir le brouillon dans Gmail');
+  const upd_=()=>{link.href='https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(iTo.value.trim())+'&su='+encodeURIComponent(iSu.value)+'&body='+encodeURIComponent(iTx.value);};
+  [iTo,iSu,iTx].forEach(e=>e.addEventListener('input',upd_));upd_();
+  modal('Envoyer par e-mail',h('div',{class:'grid'},
+    field('Destinataire',iTo,null,'ml-to'),field('Objet',iSu,null,'ml-su'),field('Message',iTx,null,'ml-tx'),
+    h('p',{class:'small muted'},'Téléchargez le PDF, ouvrez le brouillon, glissez le PDF en pièce jointe, puis envoyez depuis Gmail.'),
+    h('div',{class:'actions'},h('button',{type:'button',class:'btn',onclick:pdf},'1. Télécharger le PDF'),link)));
+}
+const mailSign=()=>'\n\nCordialement,\n'+[cfg().formateur,cfg().of].filter(Boolean).join('\n');
+function mailDoc(s,type,x){
+  mailModal(x.email,DOCS[type]+' : '+s.titre,'Bonjour '+x.nom+',\n\nVeuillez trouver en pièce jointe votre '+DOCS[type].toLowerCase()+' pour la formation « '+s.titre+' » ('+convDates(s)+(s.lieu?', '+s.lieu:'')+').'+mailSign(),()=>exportDocs(s,type,[x]));
+}
+function convBox(s){
+  const d=s.conv;
+  return h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{},'Convention ou contrat'),
+    h('p',{class:'small muted',style:'margin:4px 0 10px'},d?(d.type==='particulier'?'Contrat':'Convention')+' préparé(e) pour '+d.nom+', '+d.prix+' € HT.':'Un document par client, avec le programme en annexe.'),
+    h('div',{class:'toolbar',style:'margin:0'},
+      h('button',{type:'button',class:'btn primary sm',onclick:()=>convForm(s)},d?'Modifier':'Préparer'),
+      d?h('button',{type:'button',class:'btn sm',disabled:!S.dl,onclick:()=>exportConv(s)},'PDF'):null,
+      d?h('button',{type:'button',class:'btn sm',onclick:()=>mailModal(d.email,(d.type==='particulier'?'Contrat':'Convention')+' de formation : '+s.titre,'Bonjour,\n\nVeuillez trouver en pièce jointe '+(d.type==='particulier'?'le contrat':'la convention')+' pour la formation « '+s.titre+' » ('+convDates(s)+'). Merci de me retourner un exemplaire signé.'+mailSign(),()=>exportConv(s))},'E-mail'):null));
+}
+
+/* ---------- Lecture de fichiers CSV et Excel (.xlsx) ---------- */
+function parseCsv(t){
+  t=t.replace(/^\ufeff/,'');
+  const first=t.split(/\r?\n/)[0]||'',sep=[';','\t',','].map(c=>[c,first.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const rows=[];let row=[],cell='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){cell+='"';i++;}else q=false;}else cell+=c;}
+    else if(c==='"'&&cell==='')q=true;
+    else if(c===sep){row.push(cell);cell='';}
+    else if(c==='\n'){row.push(cell);rows.push(row);row=[];cell='';}
+    else if(c!=='\r')cell+=c;
+  }
+  if(cell!==''||row.length){row.push(cell);rows.push(row);}
+  return rows;
+}
+async function unzip(buf){
+  const v=new DataView(buf),u=new Uint8Array(buf),td=new TextDecoder();let e=buf.byteLength-22;
+  while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('zip');
+  const n=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);const out={};
+  for(let i=0;i<n;i++){
+    const meth=v.getUint16(p+10,true),size=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),off=v.getUint32(p+42,true),name=td.decode(u.subarray(p+46,p+46+nl));
+    const start=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true),data=u.slice(start,start+size);
+    out[name]=async()=>meth===0?td.decode(data):await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    p+=46+nl+xl+cl;
+  }
+  return out;
+}
+async function parseXlsx(buf){
+  const z=await unzip(buf),xml=async n=>z[n]?new DOMParser().parseFromString(await z[n](),'application/xml'):null,tags=(d,t)=>d?[...d.getElementsByTagName(t)]:[];
+  const shared=tags(await xml('xl/sharedStrings.xml'),'si').map(si=>tags(si,'t').map(t=>t.textContent).join(''));
+  const st=await xml('xl/styles.xml'),xfs=st?tags(tags(st,'cellXfs')[0],'xf').map(x=>+x.getAttribute('numFmtId')):[];
+  const custom={};tags(st,'numFmt').forEach(f=>{custom[f.getAttribute('numFmtId')]=f.getAttribute('formatCode');});
+  const isDate=i=>{const f=xfs[i];return (f>=14&&f<=17)||f===22||/[dy]/i.test(String(custom[f]||'').replace(/"[^"]*"|\[[^\]]*\]/g,''));};
+  const sheet=Object.keys(z).filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
+  return tags(await xml(sheet),'row').map(r=>{const row=[];
+    tags(r,'c').forEach(c=>{
+      const ref=c.getAttribute('r')||'',col=(ref.match(/^[A-Z]+/)||[''])[0],i=col?[...col].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1:row.length;
+      const t=c.getAttribute('t'),vv=(tags(c,'v')[0]||{}).textContent;let val='';
+      if(t==='s')val=shared[+vv]||'';else if(t==='inlineStr')val=tags(c,'t').map(x=>x.textContent).join('');
+      else if(vv!=null){val=vv;if((!t||t==='n')&&isDate(+c.getAttribute('s')||0))val=new Date(Math.round((+vv-25569)*864e5)).toISOString().slice(0,10);}
+      row[i]=val;});
+    return Array.from(row,x=>x==null?'':x);});
+}
+async function readTable(f){
+  const buf=await f.arrayBuffer();let rows;
+  if(/\.xlsx$/i.test(f.name))rows=await parseXlsx(buf);
+  else{let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){t=new TextDecoder('windows-1252').decode(buf);}rows=parseCsv(t);}
+  return rows.map(r=>r.map(x=>String(x).trim())).filter(r=>r.some(Boolean));
+}
+
+/* ---------- Reprise des exports (Digiforma ou autre) ---------- */
+const IMP={
+  ppl:{label:'Apprenants',cols:[['prenom','Prénom',/^prenom/],['nom','Nom',/^nom( de famille| usage)?$|^nom complet|^apprenant|^stagiaire/],['email','E-mail',/mail|courriel/],['entreprise','Entreprise',/entreprise|societe|^client/],['tel','Téléphone',/tel|portable|mobile/]],need:['nom']},
+  ent:{label:'Entreprises',cols:[['nom','Nom',/^nom( de l entreprise)?$|raison sociale|^entreprise|^societe/],['adresse','Adresse',/^adresse|^rue/],['cp','Code postal',/code postal|^cp$/],['ville','Ville',/^ville|commune/],['siret','SIRET',/siret/],['rep','Représentant',/representant|contact|referent/],['email','E-mail',/mail|courriel/],['tel','Téléphone',/tel/]],need:['nom']},
+  ses:{label:'Sessions passées (historique)',cols:[['titre','Formation',/nom de la session|^session|formation$|intitule|programme/],['client','Client',/^client|nom de l entreprise|^entreprise/],['debut','Date de début',/debut|^date$|^date de la session/],['fin','Date de fin',/date de fin|^fin/],['heures','Durée en heures (par stagiaire)',/^duree/],['montant','Montant HT',/total ht|montant|^ca|tarif|prix/],['nb','Nombre de stagiaires',/apprenants|stagiaires|participants|effectif/],['lieu','Lieu',/^lieu|^salle/]],need:['titre','debut']}
+};
+const frDate=v=>{v=String(v||'').trim();let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+'-'+m[2]+'-'+m[3];m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})/);if(!m)return '';const y=m[3].length===2?'20'+m[3]:m[3],r=y+'-'+pad2(+m[2])+'-'+pad2(+m[1]);return iso(parseD(r))===r?r:'';};
+const frNum=v=>{const x=parseFloat(String(v||'').replace(/[\s\u00a0\u202f€h]/g,'').replace(',','.'));return isFinite(x)?x:null;};
+const sesKey=x=>[x.debut,norm(x.client),norm(x.titre)].join('|');
+function impBuild(kind,rows,map,opt){
+  const get=(r,k)=>map[k]>=0?String(r[map[k]]||'').trim():'';
+  const out=[];let bad=0,dup=0,near=0;
+  const seen=new Set(kind==='ppl'?pplList().map(p=>norm(p.nom)+'|'+norm(p.email)):kind==='ent'?entList().map(e=>norm(e.nom)):S.sessions.map(sesKey));
+  rows.forEach(r=>{
+    let o=null,key='';
+    if(kind==='ppl'){const nom=[get(r,'prenom'),get(r,'nom')].filter(Boolean).join(' ');if(nom){o={nom,email:get(r,'email'),entreprise:get(r,'entreprise'),tel:get(r,'tel')};key=norm(nom)+'|'+norm(o.email);}}
+    else if(kind==='ent'){const nom=get(r,'nom');if(nom){o={nom,adresse:[get(r,'adresse'),[get(r,'cp'),get(r,'ville')].filter(Boolean).join(' ')].filter(Boolean).join(', '),siret:get(r,'siret'),rep:get(r,'rep'),email:get(r,'email'),tel:get(r,'tel')};key=norm(nom);}}
+    else{
+      const titre=get(r,'titre'),debut=frDate(get(r,'debut'));let fin=frDate(get(r,'fin'))||debut;if(fin<debut)fin=debut;
+      if(titre&&debut){
+        let jours=weekdaysBetween(debut,fin);if(!jours.length)jours=[debut];
+        const est=frNum(get(r,'heures'));if(!frDate(get(r,'fin'))&&est>7){const d=parseD(debut);jours=[];while(jours.length<Math.ceil(est/7)){if(d.getDay()%6)jours.push(iso(d));d.setDate(d.getDate()+1);}fin=jours[jours.length-1];}
+        const st=opt==='st',du=frNum(get(r,'heures')),nb=frNum(get(r,'nb')),mt=frNum(get(r,'montant'));
+        o={titre,client:get(r,'client'),lieu:get(r,'lieu'),debut,fin,jours,formateur:cfg().formateur||'',of:cfg().of||'',nda:cfg().nda||'',heures:du?String(du):'',montant:mt==null?'':String(mt),nbStagiaires:nb==null?undefined:Math.round(nb),soustraitance:st,origine:st?'organisme':'entreprise',public:'salaries',historique:true,domaine:''};
+        if(du){const tm=Math.round(du/jours.length*60),a=Math.ceil(tm/2),hh=x=>Math.floor(x/60)+'h'+pad2(x%60);o.hm='8h00 - '+hh(480+a);o.ha='13h30 - '+hh(810+tm-a);}else{o.hm=cfg().hm||'8h30 - 12h00';o.ha=cfg().ha||'13h30 - 17h30';}
+        if(o.nbStagiaires===undefined)delete o.nbStagiaires;
+        key=sesKey(o);
+        if(!seen.has(key)&&S.sessions.some(x=>x.debut===debut&&norm(x.client)===norm(o.client)))near++;
+      }
+    }
+    if(!o){bad++;return;}
+    if(seen.has(key)){dup++;return;}
+    seen.add(key);out.push(o);
+  });
+  return {out,bad,dup,near};
+}
+function impMap(kind,head){
+  const used=new Set(),map={};
+  IMP[kind].cols.forEach(([k,,re])=>{const i=head.findIndex((x,j)=>!used.has(j)&&re.test(norm(x)));map[k]=i;if(i>=0)used.add(i);});
+  return map;
+}
+function impModal(kind){
+  const def=IMP[kind];
+  const file=h('input',{type:'file',id:'im-file',accept:'.csv,.xlsx,.txt','aria-label':'Fichier à reprendre'});
+  const zone=h('div',{class:'grid'});let m;
+  file.addEventListener('change',async()=>{
+    const f=file.files&&file.files[0];if(!f)return;zone.replaceChildren(h('p',{class:'muted'},'Lecture…'));
+    let t;try{t=await readTable(f);}catch(e){console.error(e);zone.replaceChildren(h('p',{class:'notice'},"Fichier illisible. Choisissez un CSV ou un Excel .xlsx."));return;}
+    if(t.length<2){zone.replaceChildren(h('p',{class:'notice'},'Aucune ligne de données trouvée.'));return;}
+    let hi=t.findIndex(r=>Object.values(impMap(kind,r)).filter(i=>i>=0).length>=2);if(hi<0)hi=0;
+    const head=t[hi],rows=t.slice(hi+1),map=impMap(kind,head);
+    const opt=h('select',{id:'im-opt'},h('option',{value:'direct'},'Formations en direct'),h('option',{value:'st'},'Sous-traitance (pour un autre organisme)'));
+    const prev=h('div',{}),ok=h('button',{type:'button',class:'btn primary'},'Reprendre');
+    let res;
+    const refresh=()=>{
+      const missing=def.need.filter(k=>map[k]<0);
+      res=missing.length?{out:[],bad:0,dup:0,near:0}:impBuild(kind,rows,map,opt.value);
+      ok.disabled=!res.out.length;ok.textContent='Reprendre '+res.out.length+' ligne'+(res.out.length>1?'s':'');
+      prev.replaceChildren();
+      if(missing.length){prev.append(h('p',{class:'notice'},'Indiquez la colonne : '+missing.map(k=>def.cols.find(c=>c[0]===k)[1]).join(', ')+'.'));return;}
+      prev.append(h('p',{class:'small'},res.out.length+' à ajouter'+(res.dup?', '+res.dup+' déjà présente(s), ignorée(s)':'')+(res.bad?', '+res.bad+' ligne(s) incomplète(s), ignorée(s)':'')+'.'));
+      if(res.near)prev.append(h('p',{class:'notice'},res.near+' ligne(s) ont le même client et la même date de début qu’une session existante sous un autre intitulé : risque de doublon dans le CA et le BPF. Vérifiez avant de reprendre.'));
+      const keys=kind==='ses'?['titre','client','debut','montant']:kind==='ent'?['nom','adresse','siret']:['nom','email','entreprise'];
+      if(res.out.length)prev.append(bpfTable(keys.map(k=>(def.cols.find(c=>c[0]===k)||[0,k])[1]),res.out.slice(0,4).map(o=>keys.map(k=>String(o[k]||'–')))));
+    };
+    const sels=def.cols.map(([k,label])=>{const sel=h('select',{id:'im-'+k},h('option',{value:'-1'},'Aucune'),head.map((x,i)=>h('option',{value:String(i)},x||'Colonne '+(i+1))));sel.value=String(map[k]);sel.addEventListener('change',()=>{map[k]=+sel.value;refresh();});return field(label,sel,null,'im-'+k);});
+    opt.addEventListener('change',refresh);
+    ok.addEventListener('click',async()=>{
+      ok.disabled=true;let n=0;
+      try{for(const o of res.out){await put(kind==='ses'?'sessions/imp_'+uid():'settings/'+kind+'_'+uid(),Object.assign(o,{createdAt:Date.now()}));n++;ok.textContent=n+' / '+res.out.length;}
+        m.close();toast(n+' ligne'+(n>1?'s reprises':' reprise'));}catch(e){refresh();}
+    });
+    zone.replaceChildren(h('h3',{},'Correspondance des colonnes'),h('div',{class:'two'},sels),kind==='ses'?field('Ces sessions sont',opt,'Importez séparément vos formations en direct et votre sous-traitance.','im-opt'):'',prev,h('div',{class:'actions'},h('button',{type:'button',class:'btn',onclick:()=>m.close()},'Annuler'),ok));
+    refresh();
+  });
+  m=modal('Reprendre : '+def.label.toLowerCase(),h('div',{class:'grid'},field('Fichier exporté (CSV ou Excel .xlsx)',file,null,'im-file'),zone));
+}
+
+/* ---------- Sauvegarde complète : archive et transfert entre les deux applications ---------- */
+async function backupExport(){
+  if(!S.dl){toast('Le téléchargement est indisponible dans cette vue.');return;}
+  const data={};COLS.forEach(c=>{data[c]={};S[c].forEach(x=>{data[c][x.id]=without(x);});});
+  try{await S.dl.save({filename:'Sauvegarde JHFormation '+todayIso()+'.json',data:JSON.stringify({format:'jh-sauvegarde',v:1,date:todayIso(),data})});toast('Sauvegarde enregistrée');}
+  catch(e){if(!e||e.code!=='declined')toast("La sauvegarde n'a pas pu aboutir.");}
+}
+async function backupImport(f){
+  let d;try{d=JSON.parse(await f.text());}catch(e){toast("Ce fichier n'est pas lisible.");return;}
+  if(!d||d.format!=='jh-sauvegarde'||!d.data){toast("Ce fichier n'est pas une sauvegarde JHFormation.");return;}
+  const todo=[];
+  COLS.forEach(c=>{const have=new Set(S[c].map(x=>x.id));Object.entries(d.data[c]||{}).forEach(([id,v])=>{if(!have.has(id)&&/^[\w.-]{1,200}$/.test(id)&&v&&typeof v==='object')todo.push([c+'/'+id,v]);});});
+  if(!todo.length){toast('Rien à ajouter : tout est déjà présent.');return;}
+  if(!await confirmBox('Ajouter '+todo.length+' élément(s) de la sauvegarde du '+String(d.date||'?')+' ? Les éléments déjà présents ne sont pas modifiés.','Ajouter'))return;
+  try{for(const [p,v] of todo)await put(p,v);toast(todo.length+' élément(s) ajouté(s)');}catch(e){}
+}
+function dataModal(){
+  const file=h('input',{type:'file',id:'bk-file',accept:'.json','aria-label':'Choisir une sauvegarde'});
+  file.addEventListener('change',()=>{const f=file.files&&file.files[0];if(f)backupImport(f);file.value='';});
+  modal('Mes données',h('div',{class:'grid'},
+    h('h3',{},'Reprendre mes exports Digiforma'),
+    h('p',{class:'small muted'},'Commencez par les entreprises, puis les apprenants, puis les sessions.'),
+    h('div',{class:'toolbar',style:'margin:0;flex-wrap:wrap'},['ent','ppl','ses'].map(k=>h('button',{type:'button',class:'btn',onclick:()=>impModal(k)},IMP[k].label))),
+    h('p',{class:'small'},'Dans l’annuaire : '+entList().length+' entreprise(s), '+pplList().length+' personne(s).'),
+    h('h3',{style:'margin-top:8px'},'Sauvegarde complète'),
+    h('p',{class:'small muted'},'Un fichier avec toutes vos données (sessions, signatures, avis, réglages). Il sert d’archive et permet de passer les données entre la version en ligne et le logiciel Windows.'),
+    h('button',{type:'button',class:'btn',onclick:backupExport},'Enregistrer une sauvegarde'),
+    field('Ajouter les données d’une sauvegarde',file,null,'bk-file')));
+}
+
+/* ---------- Catalogue à coller sur le site ---------- */
+function siteHtml(){
+  const x=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const groups={};S.catalogue.filter(c=>c.visible!==false).forEach(c=>{const k=c.categorie||'Autres formations';(groups[k]=groups[k]||[]).push(c);});
+  return Object.keys(groups).sort((a,b)=>a.localeCompare(b,'fr')).map(k=>'<h2>'+x(k)+'</h2>\n'+groups[k].sort((a,b)=>String(a.titre).localeCompare(String(b.titre),'fr')).map(c=>{
+    const f=ficheDe(c)||{},ob=String(c.objectifs||'').split('\n').filter(Boolean);
+    const li=[['Durée',[c.duree,c.jours].filter(Boolean).join(', ')||f.duree],['Public',c.public||f.public],['Prérequis',c.prerequis||f.prerequis],['Modalités',f.modalites],['Évaluation',f.evaluation]].filter(a=>a[1]).map(a=>'<li><strong>'+a[0]+' :</strong> '+x(a[1])+'</li>');
+    return '<h3>'+x(c.titre)+'</h3>\n<ul>\n'+li.join('\n')+'\n</ul>\n'+(ob.length?'<p><strong>Objectifs</strong></p>\n<ul>\n'+ob.map(o=>'<li>'+x(o)+'</li>').join('\n')+'\n</ul>\n':'');
+  }).join('')).join('');
+}
+function siteModal(){
+  const t=h('textarea',{id:'st-html',rows:'10',readonly:true},siteHtml());
+  modal('Catalogue pour mon site',h('div',{class:'grid'},
+    h('p',{class:'small muted'},'Sur WordPress, ajoutez un bloc « HTML personnalisé » et collez-y ce texte. Les formations masquées ne sont pas reprises. Ajoutez vos tarifs, votre contact et vos délais d’accès sur la page.'),
+    t,h('button',{type:'button',class:'btn primary',onclick:async()=>{try{await navigator.clipboard.writeText(t.value);toast('Copié');}catch(e){t.select();toast('Sélectionné : copiez avec Ctrl+C');}}},'Copier')));
 }
 
 /* ---- PDF ---- */

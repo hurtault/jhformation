@@ -209,6 +209,10 @@ input[type=text],input[type=email],input[type=date],input[type=number],select,te
   .agenda .sess{grid-template-columns:52px minmax(0,1fr);gap:12px;padding:14px 12px}
   .sess .side{grid-column:2}
 }
+.gline,.bline{display:grid;gap:8px;grid-template-columns:1fr 40px;align-items:center}.bline{grid-template-columns:1fr 2fr 40px}
+@media (max-width:520px){.bline{grid-template-columns:1fr 40px}.bline input:first-child{grid-column:1/-1}}
+.dline{display:grid;grid-template-columns:1fr 64px 96px 40px;gap:8px;align-items:center}
+@media (max-width:520px){.dline{grid-template-columns:1fr 1fr 40px}.dline input:first-child{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -450,14 +454,14 @@ async function boot(saved){
   });
 }
 function applyRoute(forced){
-  S.bpf=location.hash==='#bpf';S.suivi=location.hash==='#suivi';S.catView=location.hash==='#catalogue';S.qual=location.hash==='#qualite';S.des=location.hash==='#desinfection';
+  S.bpf=location.hash==='#bpf';S.suivi=location.hash==='#suivi';S.catView=location.hash==='#catalogue';S.qual=location.hash==='#qualite';S.des=location.hash==='#desinfection';S.crm=/^#(entreprises|apprenants|commercial)$/.test(location.hash)?location.hash.slice(1):null;
   const m=/^#s-([a-z0-9]+)$/.exec(location.hash||'');
   const sid=forced!==undefined&&forced!==null?forced:(m?m[1]:null);
   if(sid!==S.sid){S.sid=sid||null;S.day=null;}
 }
 window.addEventListener('hashchange',()=>{applyRoute(null);render();});
 function go(sid){
-  location.hash=sid?'s-'+sid:'';
+  location.hash=sid?'s-'+sid:'';S.crm=null;
   S.bpf=false;S.suivi=false;S.catView=false;S.qual=false;S.des=false;S.sid=sid||null;S.day=null;S.tab='stagiaires';S.emView='slot';render();window.scrollTo(0,0);
 }
 
@@ -504,15 +508,15 @@ function todoPanel(list){
   }catch(e){return null;}
 }
 const BOITE=[["Mes supports de formation", [["Habilitation électrique : électriciens (3 jours)", "https://claude.ai/artifact/8FU3tVSBL4t4cPDxngEg3E"], ["Habilitation électrique : non-électriciens (2 jours)", "https://claude.ai/artifact/54Rro7xDFB6x2pQqmees5e"]]], ["Mon site et mon catalogue", [["jhformation.com", "https://jhformation.com/"], ["Catalogue en ligne", "https://jhformation.catalogueformpro.com/"]]], ["Mon bureau", [["Mes mails (Gmail)", "https://mail.google.com/"], ["Mon agenda", "https://calendar.google.com/"], ["Mes fichiers (Drive)", "https://drive.google.com/"], ["Déclarer le BPF", "https://www.monactiviteformation.emploi.gouv.fr/"]]]];
-function boiteModal(){
-  modal('Ma boîte',h('div',{class:'grid'},BOITE.map(g=>h('div',{class:'grid',style:'gap:8px'},h('h3',{},g[0]),g[1].map(l=>h('a',{class:'btn',href:l[1],target:'_blank',rel:'noopener',style:'justify-content:flex-start;white-space:normal;padding:10px 16px'},l[0]))))));
-}
 function navBar(){
-  const at=S.des?'Désinfection':S.qual?'Qualité':S.suivi?'Suivi et CA':S.bpf?'Rapport BPF':S.catView?'Catalogue':'Sessions';
+  const at=S.crm?S.crm[0].toUpperCase()+S.crm.slice(1):S.des?'Désinfection':S.qual?'Qualité':S.suivi?'Suivi et CA':S.bpf?'Rapport BPF':S.catView?'Catalogue':'Sessions';
   const it=(label,fn,need=true)=>h('button',{type:'button',disabled:need&&!S.db,'aria-current':at===label?'page':null,onclick:fn},label);
   return h('nav',{class:'nav','aria-label':'Menu principal'},
     h('div',{class:'logo'},h('img',{src:BRAND.logo.d,alt:''}),h('span',{},'JHFormation')),
     it('Sessions',()=>go(null),false),
+    it('Entreprises',()=>openCrm('entreprises')),
+    it('Apprenants',()=>openCrm('apprenants')),
+    it('Commercial',()=>openCrm('commercial')),
     it('Catalogue',()=>openCat()),
     it('Suivi et CA',()=>openSuivi()),
     it('Rapport BPF',()=>openBpf()),
@@ -575,7 +579,7 @@ function sessionForm(existing,preset){
   const s=existing||{};const pre=preset||{};
   let jours=[...(s.jours||[])];
   const iT=h('input',{type:'text',id:'f-titre',value:s.titre||pre.titre||'',placeholder:'Ex. Formation CSE : renouvellement, 3 jours'});
-  const iC=h('input',{type:'text',id:'f-client',value:s.client||'',placeholder:"Organisme de formation ou entreprise cliente"});
+  const iC=h('input',{type:'text',id:'f-client',value:s.client||pre.client||'',placeholder:"Organisme de formation ou entreprise cliente"});
   const iL=h('input',{type:'text',id:'f-lieu',value:s.lieu||'',placeholder:'Adresse ou nom de la salle'});
   const iF=h('input',{type:'text',id:'f-form',value:s.formateur||cfg().formateur||(last&&last.formateur)||'',placeholder:'Nom du formateur'});
   const iD=h('input',{type:'date',id:'f-debut',value:s.debut||''});
@@ -589,7 +593,7 @@ function sessionForm(existing,preset){
   const mkSel=(id,opts,val)=>{const e=h('select',{id},h('option',{value:''},'À renseigner'),Object.keys(opts).map(k=>h('option',{value:k},opts[k])));e.value=val||'';return e;};
   const iPub=mkSel('f-pub',PUB,s.public||(last&&last.public));
   const iOri=mkSel('f-ori',ORI,s.origine||(last&&last.origine));
-  const iMt=h('input',{type:'text',id:'f-mt',value:s.montant||'',placeholder:'Ex. 2400',inputmode:'decimal'});
+  const iMt=h('input',{type:'text',id:'f-mt',value:s.montant||(typeof pre!=='undefined'&&pre.montant)||'',placeholder:'Ex. 2400',inputmode:'decimal'});
   const iNDA=h('input',{type:'text',id:'f-nda',value:s.nda||cfg().nda||(last&&last.nda)||'',placeholder:"Numéro de déclaration d'activité (facultatif)"});
   const sv=suiviFields(s);
   let mode=(existing?!!existing.soustraitance:!!pre.soustraitance)?'st':'direct';
@@ -1429,7 +1433,7 @@ function desBlock(s){
     h('span',{class:'small muted'},'Modifier'))));
   return box;
 }
-function openDes(){location.hash='desinfection';S.des=true;S.suivi=false;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;render();window.scrollTo(0,0);}
+function openDes(){S.crm=null;location.hash='desinfection';S.des=true;S.suivi=false;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;render();window.scrollTo(0,0);}
 function desForm(existing,preset){
   const x=existing||{},pre=preset||{};
   const last=[...S.desinfections].sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]||{};
@@ -1556,7 +1560,7 @@ function viewDes(){
   return main;
 }
 
-function openSuivi(){location.hash='suivi';S.des=false;S.suivi=true;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;render();window.scrollTo(0,0);}
+function openSuivi(){S.crm=null;location.hash='suivi';S.des=false;S.suivi=true;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;render();window.scrollTo(0,0);}
 function viewSuivi(){
   const years=new Set([new Date().getFullYear()]);
   S.sessions.forEach(s=>(s.jours||[]).forEach(j=>years.add(+j.slice(0,4))));
@@ -1628,7 +1632,7 @@ function exportSuiviCsv(y){
 const PUB={salaries:"Salariés d'employeurs privés",agents:'Agents du secteur public',demandeurs:"Demandeurs d'emploi",particuliers:'Particuliers à leurs frais',autres:'Autres publics'};
 const ORI={entreprise:'Entreprises (formation de leurs salariés)',opco:'OPCO',organisme:'Autres organismes de formation (sous-traitance)',public:'Pouvoirs publics et collectivités',particulier:'Particuliers',autre:'Autres'};
 const eur=x=>(x||0).toLocaleString('fr-FR',{style:'currency',currency:'EUR'}).replace(/[\u202f\u00a0]/g,' ');
-function openBpf(){location.hash='bpf';S.des=false;S.suivi=false;S.bpf=true;S.sid=null;render();window.scrollTo(0,0);}
+function openBpf(){S.crm=null;location.hash='bpf';S.des=false;S.suivi=false;S.bpf=true;S.sid=null;render();window.scrollTo(0,0);}
 function bpfCompute(y){
   const Y=String(y),rows=[],pub={},ori={},frm={},ids=new Set();
   const tot={n:0,st:0,hs:0,hd:0,mt:0,miss:0},g={n:0,st:0,hs:0};
@@ -1880,7 +1884,7 @@ function settingsForm(){
 /* ---------- Catalogue ---------- */
 const CAT_SITE='https://jhformation.catalogueformpro.com/';
 const catUrl=c=>{const u=String((c&&c.catalogueUrl)||'').trim();return /^https:\/\//.test(u)&&!/claude\.ai/i.test(u)?u:CAT_SITE;};
-function openCat(){location.hash='catalogue';S.des=false;S.catView=true;S.suivi=false;S.bpf=false;S.sid=null;render();window.scrollTo(0,0);}
+function openCat(){S.crm=null;location.hash='catalogue';S.des=false;S.catView=true;S.suivi=false;S.bpf=false;S.sid=null;render();window.scrollTo(0,0);}
 function catForm(existing){
   const c=existing||{};
   const mk=(id,v,ph)=>h('input',{type:'text',id,value:v||'',placeholder:ph||''});
@@ -2322,7 +2326,7 @@ async function exportConv(s){
 }
 
 /* ---------- Envoi par e-mail : brouillon Gmail prérempli ---------- */
-function mailModal(to,subject,text,pdf){
+function mailModal(to,subject,text,pdf,done){
   const iTo=h('input',{type:'email',id:'ml-to',value:to||''}),iSu=h('input',{type:'text',id:'ml-su',value:subject}),iTx=h('textarea',{id:'ml-tx',rows:'9'},text);
   const link=h('a',{class:'btn primary',target:'_blank',rel:'noopener',href:'#'},'2. Ouvrir le brouillon dans Gmail');
   const upd_=()=>{link.href='https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(iTo.value.trim())+'&su='+encodeURIComponent(iSu.value)+'&body='+encodeURIComponent(iTx.value);};
@@ -2330,7 +2334,7 @@ function mailModal(to,subject,text,pdf){
   modal('Envoyer par e-mail',h('div',{class:'grid'},
     field('Destinataire',iTo,null,'ml-to'),field('Objet',iSu,null,'ml-su'),field('Message',iTx,null,'ml-tx'),
     h('p',{class:'small muted'},'Téléchargez le PDF, ouvrez le brouillon, glissez le PDF en pièce jointe, puis envoyez depuis Gmail.'),
-    h('div',{class:'actions'},h('button',{type:'button',class:'btn',onclick:pdf},'1. Télécharger le PDF'),link)));
+    h('div',{class:'actions'},h('button',{type:'button',class:'btn',onclick:pdf},'1. Télécharger le PDF'),link,done?h('button',{type:'button',class:'btn',onclick:done.fn},done.label):null)));
 }
 const mailSign=()=>'\n\nCordialement,\n'+[cfg().formateur,cfg().of].filter(Boolean).join('\n');
 function mailDoc(s,type,x){
@@ -2520,6 +2524,260 @@ function siteModal(){
   modal('Catalogue pour mon site',h('div',{class:'grid'},
     h('p',{class:'small muted'},'Sur WordPress, ajoutez un bloc « HTML personnalisé » et collez-y ce texte. Les formations masquées ne sont pas reprises. Ajoutez vos tarifs, votre contact et vos délais d’accès sur la page.'),
     t,h('button',{type:'button',class:'btn primary',onclick:async()=>{try{await navigator.clipboard.writeText(t.value);toast('Copié');}catch(e){t.select();toast('Sélectionné : copiez avec Ctrl+C');}}},'Copier')));
+}
+
+/* ---------- Entreprises, apprenants, gestion commerciale ---------- */
+const devList=()=>S.settings.filter(x=>String(x.id).startsWith('dev_')).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+const DEVST={brouillon:['À envoyer',''],envoye:['Envoyé','warn'],accepte:['Accepté','ok'],refuse:['Refusé','bad']};
+const today_=()=>iso(new Date());
+const plusDays=n=>{const d=new Date();return iso(new Date(d.getFullYear(),d.getMonth(),d.getDate()+n));};
+const dShort=s=>s?fmt(s,{day:'numeric',month:'short',year:'numeric'}):'';
+const toNum=v=>parseFloat(String(v==null?'':v).replace(/\s/g,'').replace(',','.'))||0;
+const devTotal=d=>(d.lignes||[]).reduce((t,l)=>t+toNum(l.q)*toNum(l.pu),0);
+const devDue=()=>devList().filter(d=>d.statut==='envoye'&&d.relance&&d.relance<=today_());
+function openCrm(v){location.hash=v;S.des=false;S.suivi=false;S.bpf=false;S.catView=false;S.qual=false;S.sid=null;S.crm=v;S.q='';render();window.scrollTo(0,0);}
+
+/* Modèles d'e-mails modifiables */
+const MAILS={
+  libre:['Message libre','Information : {formation}','Bonjour {nom},\n\n'],
+  devis:['Envoi d’un devis','Devis {numero} : {formation}','Bonjour {nom},\n\nVeuillez trouver en pièce jointe notre devis {numero} pour la formation « {formation} », d’un montant de {montant} HT.\n\nJe reste à votre disposition pour toute question.'],
+  relance:['Relance d’un devis','Relance : devis {numero}','Bonjour {nom},\n\nJe me permets de revenir vers vous au sujet de notre devis {numero} du {date} pour la formation « {formation} ». Avez-vous pu en prendre connaissance ?\n\nJe reste à votre disposition.'],
+  convocation:['Convocation','Convocation : {formation}','Bonjour {nom},\n\nVeuillez trouver en pièce jointe votre convocation à la formation « {formation} » ({date}).'],
+  presence:['Attestation de présence','Attestation de présence : {formation}','Bonjour {nom},\n\nVeuillez trouver en pièce jointe votre attestation de présence pour la formation « {formation} » ({date}).'],
+  certificat:['Certificat de réalisation','Certificat de réalisation : {formation}','Bonjour {nom},\n\nVeuillez trouver en pièce jointe votre certificat de réalisation pour la formation « {formation} » ({date}).'],
+  suivi:['Relance après formation (avis)','Votre avis après la formation {formation}','Bonjour {nom},\n\nVous avez suivi la formation « {formation} » ({date}). Comment vos acquis vous servent-ils dans votre travail ? Quelques lignes de retour m’aideraient beaucoup.']
+};
+const tplAll=()=>S.settings.find(x=>x.id==='mailtpl')||{};
+function tpl(k,v){
+  const t=tplAll()[k]||{su:MAILS[k][1],tx:MAILS[k][2]};
+  const fill=x=>String(x).replace(/Bonjour \{nom\},/,v.nom?'$&':'Bonjour,').replace(/\{(\w+)\}/g,(m,n)=>v[n]!=null?v[n]:m).replace(/ +:\s*$/,'');
+  return {su:fill(t.su),tx:fill(t.tx)+mailSign()};
+}
+function tplForm(){
+  const sel=h('select',{id:'tp-k'},Object.keys(MAILS).map(k=>h('option',{value:k},MAILS[k][0])));
+  const su=h('input',{type:'text',id:'tp-su'}),tx=h('textarea',{id:'tp-tx',rows:'9'});
+  const load=()=>{const t=tplAll()[sel.value]||{su:MAILS[sel.value][1],tx:MAILS[sel.value][2]};su.value=t.su;tx.value=t.tx;};
+  sel.addEventListener('change',load);load();
+  modal('Modèles d’e-mails',h('div',{class:'grid'},field('Modèle',sel,null,'tp-k'),field('Objet',su,null,'tp-su'),field('Message',tx,'Mots remplacés à l’envoi : {nom} {formation} {date} {numero} {montant}. Votre signature est ajoutée à la fin.','tp-tx'),
+    h('div',{class:'actions'},h('button',{type:'button',class:'btn primary',onclick:async()=>{const o=without(tplAll());o[sel.value]={su:su.value,tx:tx.value};await put('settings/mailtpl',o);toast('Modèle enregistré');}},'Enregistrer ce modèle'))));
+}
+function mailSimple(to,su,tx,bcc){
+  const iTo=h('input',{type:'text',id:'ml-to',value:to||''}),iB=h('input',{type:'text',id:'ml-bcc',value:bcc||''}),iSu=h('input',{type:'text',id:'ml-su',value:su}),iTx=h('textarea',{id:'ml-tx',rows:'9'},tx);
+  const link=h('a',{class:'btn primary',target:'_blank',rel:'noopener',href:'#'},'Ouvrir le brouillon dans Gmail');
+  const up=()=>{link.href='https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(iTo.value.trim())+(iB.value.trim()?'&bcc='+encodeURIComponent(iB.value.trim()):'')+'&su='+encodeURIComponent(iSu.value)+'&body='+encodeURIComponent(iTx.value);};
+  [iTo,iB,iSu,iTx].forEach(e=>e.addEventListener('input',up));up();
+  modal('Envoyer par e-mail',h('div',{class:'grid'},field('Destinataire',iTo,null,'ml-to'),bcc?field('Copie cachée (envoi groupé)',iB,null,'ml-bcc'):null,field('Objet',iSu,null,'ml-su'),field('Message',iTx,null,'ml-tx'),h('div',{class:'actions'},link)));
+}
+
+/* Annuaires : fiches enregistrées + noms présents dans les sessions */
+function companies(){
+  const m=new Map();
+  const add=(nom,extra)=>{const k=norm(nom);if(!k)return;if(!m.has(k))m.set(k,{key:k,nom:String(nom).trim()});if(extra)Object.assign(m.get(k),extra);};
+  entList().forEach(e=>add(e.nom,e));
+  S.sessions.forEach(s=>add(s.client));S.stagiaires.forEach(x=>add(x.entreprise));devList().forEach(d=>add(d.entreprise));
+  return [...m.values()].sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+}
+function people(){
+  const m=new Map();
+  const get=(nom)=>{const k=norm(nom);if(!k)return null;if(!m.has(k))m.set(k,{key:k,nom:String(nom).trim(),ins:[]});return m.get(k);};
+  pplList().forEach(p=>{const o=get(p.nom);if(o)Object.assign(o,p,{key:o.key,ins:o.ins});});
+  S.stagiaires.forEach(x=>{const o=get(x.nom);if(!o)return;o.ins.push(x);if(!o.email&&x.email)o.email=x.email;if(!o.entreprise&&x.entreprise)o.entreprise=x.entreprise;});
+  return [...m.values()].sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+}
+const linkRow=(title,sub,fn,right)=>h('button',{type:'button',class:'row',style:'grid-template-columns:1fr auto',onclick:fn},h('div',{class:'who'},h('b',{},title),sub?h('span',{class:'small muted'},sub):null),right||h('span',{}));
+const sessLine=s=>(s.debut?dShort(s.debut):'Sans date')+(s.lieu?', '+s.lieu:'');
+function inputs(prefix,defs,v){
+  const f={};
+  const els=defs.map(([k,label,type])=>{const id=prefix+k;f[k]=type==='area'?h('textarea',{id,rows:'3'},v[k]||''):h('input',{type:type||'text',id,value:v[k]||''});return field(label,f[k],null,id);});
+  return {els,val:()=>Object.fromEntries(Object.entries(f).map(([k,e])=>[k,e.value.trim()]))};
+}
+
+function companyForm(c){
+  const v=c||{},F=inputs('en-',[['nom','Nom de l’entreprise'],['siret','SIRET'],['adresse','Adresse','area'],['rep','Représentant (signataire)'],['contact','Contact formation'],['email','E-mail','email'],['tel','Téléphone','tel'],['notes','Notes','area']],v);
+  const err=h('p',{class:'small',style:'color:var(--bad)',role:'alert'});let m;
+  const ses=c?S.sessions.filter(s=>norm(s.client)===c.key||stagOf(s.id).some(x=>norm(x.entreprise)===c.key)):[];
+  const devs=c?devList().filter(d=>norm(d.entreprise)===c.key):[];
+  const emps=c?people().filter(p=>norm(p.entreprise)===c.key):[];
+  const save=async()=>{
+    const d=F.val();if(!d.nom){err.textContent='Indiquez le nom de l’entreprise.';return;}
+    const nk=norm(d.nom);
+    if(companies().some(x=>x.key===nk&&(!c||x.key!==c.key))){err.textContent='Une entreprise porte déjà ce nom.';return;}
+    const id=v.id||'ent_'+uid();
+    await put('settings/'+id,Object.assign({},v.id?without(S.settings.find(x=>x.id===v.id)):{},d));
+    if(c&&d.nom!==c.nom){
+      for(const s of S.sessions.filter(s=>norm(s.client)===c.key))await put('sessions/'+s.id,Object.assign(without(s),{client:d.nom}));
+      for(const x of S.stagiaires.filter(x=>norm(x.entreprise)===c.key))await put('stagiaires/'+x.id,Object.assign(without(x),{entreprise:d.nom}));
+      for(const x of devList().filter(x=>norm(x.entreprise)===c.key))await put('settings/'+x.id,Object.assign(without(x),{entreprise:d.nom}));
+      for(const x of pplList().filter(x=>norm(x.entreprise)===c.key))await put('settings/'+x.id,Object.assign(without(x),{entreprise:d.nom}));
+    }
+    m.close();toast('Entreprise enregistrée');
+  };
+  const remove=async()=>{
+    if(ses.length||devs.length||emps.length){err.textContent='Suppression impossible : des sessions, devis ou apprenants portent ce nom. Modifiez-les d’abord.';return;}
+    if(await confirmBox('Supprimer la fiche « '+c.nom+' » ?')){await del('settings/'+v.id);m.close();}
+  };
+  const body=h('div',{class:'grid'},F.els,err,
+    h('div',{class:'actions'},v.id?h('button',{type:'button',class:'btn danger grow',onclick:remove},'Supprimer'):null,
+      c?h('button',{type:'button',class:'btn',onclick:()=>{const d=F.val(),t=tpl('libre',{nom:d.contact||'',formation:''});mailSimple(d.email,t.su,t.tx);}},'E-mail'):null,
+      c?h('button',{type:'button',class:'btn',onclick:()=>{m.close();devisForm(null,{entreprise:c.nom,email:v.email,contact:v.contact});}},'Nouveau devis'):null,
+      h('button',{type:'button',class:'btn primary',onclick:save},'Enregistrer')),
+    ses.length?[h('h3',{},'Sessions'),ses.map(s=>linkRow(s.titre||'Session',sessLine(s),()=>{m.close();go(s.id);}))]:null,
+    devs.length?[h('h3',{},'Devis'),devs.map(d=>linkRow(d.numero+' : '+d.titre,eur(devTotal(d)),()=>{m.close();devisForm(d);},h('span',{class:'pill '+DEVST[d.statut][1]},DEVST[d.statut][0])))]:null,
+    emps.length?[h('h3',{},'Apprenants'),emps.map(p=>linkRow(p.nom,p.email,()=>{m.close();personForm(p);}))]:null);
+  m=modal(c?c.nom:'Nouvelle entreprise',body);
+}
+
+function personForm(p){
+  const v=p||{},F=inputs('ap-',[['nom','Prénom et nom'],['email','E-mail','email'],['tel','Téléphone','tel'],['entreprise','Entreprise'],['fonction','Fonction'],['notes','Notes','area']],v);
+  const err=h('p',{class:'small',style:'color:var(--bad)',role:'alert'});let m;
+  const save=async()=>{
+    const d=F.val();if(!d.nom){err.textContent='Indiquez le nom.';return;}
+    if(people().some(x=>x.key===norm(d.nom)&&(!p||x.key!==p.key))){err.textContent='Un apprenant porte déjà ce nom. Ajoutez une précision pour les distinguer.';return;}
+    const old=v.id?without(S.settings.find(x=>x.id===v.id)):{};
+    await put('settings/'+(v.id||'ppl_'+uid()),Object.assign(old,d));
+    for(const x of (v.ins||[]))await put('stagiaires/'+x.id,Object.assign(without(x),{nom:d.nom,email:d.email,entreprise:d.entreprise}));
+    m.close();toast('Apprenant enregistré');
+  };
+  const remove=async()=>{
+    if(v.ins&&v.ins.length){err.textContent='Cet apprenant est inscrit à une session : retirez-le d’abord de la session.';return;}
+    if(await confirmBox('Supprimer la fiche « '+p.nom+' » ?')){await del('settings/'+v.id);m.close();}
+  };
+  const hist=(v.ins||[]).map(x=>{const s=sessOf(x.sessionId);if(!s)return null;
+    return h('div',{class:'crit'},h('b',{},s.titre||'Session'),h('span',{class:'small muted'},sessLine(s)),
+      Object.keys(DOCS).map(k=>h('div',{class:'toolbar',style:'margin:0;justify-content:space-between'},h('span',{},DOCS[k]),h('span',{class:'toolbar',style:'margin:0'},
+        h('button',{type:'button',class:'btn sm',disabled:!S.dl,onclick:()=>exportDocs(s,k,[x])},'PDF'),
+        h('button',{type:'button',class:'btn sm',onclick:()=>{const t=tpl(k,{nom:x.nom,formation:s.titre,date:convDates(s)});mailModal(F.val().email,t.su,t.tx,()=>exportDocs(s,k,[x]));}},'E-mail')))),
+      h('div',{class:'toolbar',style:'margin:0'},
+        h('button',{type:'button',class:'btn sm',onclick:()=>{const t=tpl('suivi',{nom:x.nom,formation:s.titre,date:convDates(s)});mailSimple(F.val().email,t.su,t.tx);}},'Demander son avis'),
+        h('button',{type:'button',class:'btn sm',onclick:()=>{m.close();go(s.id);}},'Ouvrir la session')));
+  }).filter(Boolean);
+  m=modal(p?p.nom:'Nouvel apprenant',h('div',{class:'grid'},F.els,entDatalist('dl-apent'),err,
+    h('div',{class:'actions'},v.id?h('button',{type:'button',class:'btn danger grow',onclick:remove},'Supprimer'):null,
+      p?h('button',{type:'button',class:'btn',onclick:()=>{const d=F.val(),t=tpl('libre',{nom:d.nom,formation:''});mailSimple(d.email,t.su,t.tx);}},'E-mail'):null,
+      h('button',{type:'button',class:'btn primary',onclick:save},'Enregistrer')),
+    hist.length?[h('h3',{},'Formations et attestations'),hist]:(p?h('p',{class:'small muted'},'Pas encore inscrit à une session. Ajoutez-le depuis l’onglet Stagiaires d’une session.'):null)));
+  F.els[3].querySelector('input').setAttribute('list','dl-apent');
+}
+
+/* Devis */
+const nextNum=()=>{const y=today_().slice(0,4);const n=devList().reduce((m,d)=>{const r=/^D(\d{4})-(\d+)$/.exec(d.numero||'');return r&&r[1]===y?Math.max(m,+r[2]):m;},0);return 'D'+y+'-'+String(n+1).padStart(3,'0');};
+const devVars=d=>({nom:d.contact||'',formation:d.titre,numero:d.numero,montant:eur(devTotal(d)),date:dShort(d.date)});
+function devisForm(existing,preset){
+  const v=existing||Object.assign({numero:nextNum(),date:today_(),validite:plusDays(30),statut:'brouillon',lignes:[{d:'',q:'1',pu:''}],tva:cfg().tvaMention||'',relances:[]},preset||{});
+  let lignes=(v.lignes||[]).map(l=>Object.assign({},l)),m,savedId=v.id;
+  const F=inputs('dv-',[['numero','Numéro'],['date','Date','date'],['validite','Valable jusqu’au','date'],['entreprise','Client'],['contact','Contact'],['email','E-mail','email'],['titre','Objet ou formation'],['tva','Mention TVA'],['notes','Conditions et notes','area'],['relance','Prochaine relance','date']],v);
+  const st=h('select',{id:'dv-st'},Object.keys(DEVST).map(k=>h('option',{value:k},DEVST[k][0])));st.value=v.statut;
+  const cat=h('select',{id:'dv-cat'},h('option',{value:''},'Ajouter depuis le catalogue…'),S.catalogue.map(c=>h('option',{value:c.id},c.titre)));
+  const box=h('div',{class:'grid'}),tot=h('b',{});
+  const total=()=>{tot.textContent='Total HT : '+eur(devTotal({lignes}));};
+  const draw=()=>{box.replaceChildren(...lignes.map((l,i)=>{
+    const inp=(k,label,extra)=>h('input',{type:'text',value:l[k]||'','aria-label':label+' ligne '+(i+1),placeholder:label,inputmode:extra,oninput:e=>{l[k]=e.target.value;total();}});
+    return h('div',{class:'dline'},inp('d','Désignation'),inp('q','Qté','decimal'),inp('pu','Prix HT','decimal'),h('button',{type:'button',class:'x','aria-label':'Retirer la ligne '+(i+1),onclick:()=>{lignes.splice(i,1);draw();}},'×'));}));total();};
+  draw();
+  cat.addEventListener('change',()=>{const c=S.catalogue.find(x=>x.id===cat.value);if(c){lignes=lignes.filter(l=>l.d||l.pu);lignes.push({d:c.titre+(c.heures?' ('+c.heures+' h)':''),q:'1',pu:''});const t=$('#dv-titre');if(!t.value)t.value=c.titre;draw();}cat.value='';});
+  const err=h('p',{class:'small',style:'color:var(--bad)',role:'alert'});
+  const read=()=>Object.assign({},without(v),F.val(),{statut:st.value,lignes:lignes.filter(l=>l.d||l.pu)});
+  const save=async()=>{
+    const d=read();
+    if(!d.entreprise||!d.titre){err.textContent='Indiquez le client et l’objet du devis.';return null;}
+    if(devList().some(x=>x.numero===d.numero&&x.id!==savedId)){err.textContent='Ce numéro est déjà utilisé.';return null;}
+    savedId=savedId||'dev_'+uid();await put('settings/'+savedId,d);err.textContent='';return d;
+  };
+  const send=async(kind)=>{
+    const d=await save();if(!d)return;
+    const t=tpl(kind,devVars(d));
+    mailModal(d.email,t.su,t.tx,()=>exportDevis(d),{label:kind==='relance'?'3. Noter la relance comme faite':'3. Noter le devis comme envoyé',fn:async()=>{
+      const n=Object.assign({},d,{statut:'envoye',relance:plusDays(7)});
+      if(kind==='relance')n.relances=[...(d.relances||[]),today_()];else n.envoi=today_();
+      await put('settings/'+savedId,n);stack.slice().reverse().forEach(x=>x.close());toast('Noté. Prochaine relance le '+dShort(n.relance));}});
+  };
+  const toSession=async()=>{const d=await save();if(!d)return;m.close();const c=S.catalogue.find(x=>norm(x.titre)===norm(d.titre))||{};sessionForm(null,{titre:d.titre,client:d.entreprise,montant:String(devTotal(d)),heures:c.heures?String(c.heures):'',objectifs:c.objectifs||''});};
+  const hist=[v.envoi?'Envoyé le '+dShort(v.envoi):null,...(v.relances||[]).map(r=>'Relancé le '+dShort(r))].filter(Boolean);
+  m=modal(existing?'Devis '+v.numero:'Nouveau devis',h('div',{class:'grid'},
+    h('div',{class:'two'},F.els[0],field('Statut',st,null,'dv-st')),h('div',{class:'two'},F.els[1],F.els[2]),
+    F.els[3],entDatalist('dl-dvent'),h('div',{class:'two'},F.els[4],F.els[5]),F.els[6],
+    h('h3',{},'Lignes'),cat,box,h('div',{class:'toolbar',style:'margin:0;justify-content:space-between'},h('button',{type:'button',class:'btn sm',onclick:()=>{lignes.push({d:'',q:'1',pu:''});draw();}},'+ Ligne'),tot),
+    F.els[7],F.els[8],F.els[9],hist.length?h('p',{class:'small muted'},hist.join('. ')+'.'):null,err,
+    h('div',{class:'actions'},
+      existing?h('button',{type:'button',class:'btn danger grow',onclick:async()=>{if(await confirmBox('Supprimer le devis '+v.numero+' ?')){await del('settings/'+v.id);m.close();}}},'Supprimer'):null,
+      h('button',{type:'button',class:'btn',disabled:!S.dl,onclick:async()=>{const d=await save();if(d)exportDevis(d);}},'PDF'),
+      h('button',{type:'button',class:'btn',onclick:()=>send(v.envoi?'relance':'devis')},v.envoi?'Relancer':'Envoyer'),
+      h('button',{type:'button',class:'btn',onclick:toSession},'Créer la session'),
+      h('button',{type:'button',class:'btn primary',onclick:async()=>{if(await save()){m.close();toast('Devis enregistré');}}},'Enregistrer'))),'wide');
+  const cl=$('#dv-entreprise');cl.setAttribute('list','dl-dvent');
+  cl.addEventListener('change',()=>{const e=companies().find(x=>x.key===norm(cl.value));if(e){const a=$('#dv-contact'),b=$('#dv-email');if(!a.value)a.value=e.contact||'';if(!b.value)b.value=e.email||'';}});
+}
+async function exportDevis(d){
+  if(!pdfReady())return;
+  const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+  const k=pdfKit(doc,{},'DEVIS '+d.numero,'Date : '+dShort(d.date)+(d.validite?'   Valable jusqu’au '+dShort(d.validite):''));
+  const e=companies().find(x=>x.key===norm(d.entreprise))||{};
+  k.h2('Client');k.p([d.entreprise,d.contact?'À l’attention de '+d.contact:'',e.adresse,e.siret?'SIRET : '+e.siret:''].filter(Boolean).join('\n'),10);
+  k.h2('Objet');k.p(d.titre,10);
+  k.table([105,18,28,29],['Désignation','Qté','Prix unitaire HT','Total HT'],(d.lignes||[]).map(l=>[l.d,l.q,eur(toNum(l.pu)),eur(toNum(l.q)*toNum(l.pu))]));
+  k.p('Total HT : '+eur(devTotal(d)),11,true);if(d.tva)k.p(d.tva);
+  if(d.notes){k.h2('Conditions');k.p(d.notes);}
+  k.need(35);k.y+=8;k.p('Bon pour accord, date, signature et cachet du client :',10,true);
+  pdfFinish(doc,(ident().name||'')+'.');
+  await pdfSave(doc,'Devis '+safeName(d.numero+' '+d.entreprise)+'.pdf','Devis prêt');
+}
+
+/* Écrans */
+function listView(title,addLabel,onAdd,tools,items,row,emptyText,filterText){
+  const l=h('div',{class:'list'});
+  const fill=()=>{const q=norm(S.q),shown=items.filter(x=>!q||norm(filterText(x)).includes(q));l.replaceChildren(...(shown.length?shown.map(row):[h('div',{class:'card empty'},h('p',{},items.length?'Aucun résultat.':emptyText))]));return shown;};
+  const search=h('input',{type:'text',id:'crm-q',value:S.q||'',placeholder:'Rechercher','aria-label':'Rechercher',oninput:e=>{S.q=e.target.value;fill();}});
+  fill();
+  return h('main',{class:'wrap'},topbar(true),statusNotice(),
+    h('div',{class:'headrow'},h('h1',{},title),h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:onAdd},addLabel)),
+    tools(()=>fill()),h('div',{style:'margin:12px 0'},search),l);
+}
+function viewCrm(){
+  if(S.crm==='entreprises')return listView('Entreprises','+ Nouvelle entreprise',()=>companyForm(),()=>null,companies(),
+    c=>linkRow(c.nom,[c.contact,c.email,c.tel].filter(Boolean).join(', ')||'Fiche à compléter',()=>companyForm(c)),'Aucune entreprise pour le moment.',c=>[c.nom,c.contact,c.email].join(' '));
+  if(S.crm==='apprenants'){
+    const all=people(),ft=p=>[p.nom,p.entreprise,p.email,(p.ins||[]).map(x=>(sessOf(x.sessionId)||{}).titre).join(' ')].join(' ');
+    return listView('Apprenants','+ Nouvel apprenant',()=>personForm(),()=>h('div',{class:'toolbar',style:'margin:0'},
+      h('button',{type:'button',class:'btn',onclick:()=>{const q=norm(S.q),mails=[...new Set(all.filter(p=>!q||norm(ft(p)).includes(q)).map(p=>p.email).filter(Boolean))];if(!mails.length){toast('Aucune adresse e-mail dans cette liste.');return;}const t=tpl('libre',{nom:'',formation:''});mailSimple('',t.su,t.tx.replace('Bonjour ,','Bonjour,'),mails.join(','));}},'E-mail à la liste affichée'),
+      h('button',{type:'button',class:'btn',onclick:tplForm},'Modèles d’e-mails')),all,
+      p=>linkRow(p.nom,[p.entreprise,p.email].filter(Boolean).join(', ')||'Fiche à compléter',()=>personForm(p),h('span',{class:'small muted'},p.ins.length?p.ins.length+' formation'+(p.ins.length>1?'s':''):'')),'Aucun apprenant pour le moment.',ft);
+  }
+  const all=devList(),due=devDue(),wait=all.filter(d=>d.statut==='envoye'),ok=all.filter(d=>d.statut==='accepte');
+  const sum=a=>eur(a.reduce((t,d)=>t+devTotal(d),0));
+  const stat=(b,l)=>h('div',{class:'card stat'},h('b',{},b),h('span',{},l));
+  return listView('Commercial','+ Nouveau devis',()=>devisForm(),()=>h('div',{class:'grid'},
+    h('div',{class:'stats'},stat(sum(wait),'En attente ('+wait.length+')'),stat(sum(ok),'Acceptés ('+ok.length+')'),stat(String(due.length),'À relancer')),
+    due.length?h('div',{class:'notice'},h('b',{},'Relances à faire : '),due.map(d=>h('button',{type:'button',class:'btn sm',style:'margin:2px 4px',onclick:()=>devisForm(d)},d.entreprise+' ('+d.numero+')'))):null,
+    h('div',{class:'toolbar',style:'margin:0'},h('button',{type:'button',class:'btn',onclick:tplForm},'Modèles d’e-mails'))),all,
+    d=>linkRow(d.entreprise+' : '+d.titre,d.numero+', '+dShort(d.date)+', '+eur(devTotal(d))+(d.statut==='envoye'&&d.relance?', relance le '+dShort(d.relance):''),()=>devisForm(d),h('span',{class:'pill '+DEVST[d.statut][1]},DEVST[d.statut][0])),
+    'Aucun devis pour le moment. Vos factures restent dans votre logiciel de facturation.',d=>[d.entreprise,d.titre,d.numero,DEVST[d.statut][0]].join(' '));
+}
+
+/* Ma boîte : liens modifiables */
+const boiteGroups=()=>{const x=S.settings.find(y=>y.id==='liens');return x&&x.groups?x.groups:BOITE.map(([t,l])=>({t,l:l.map(([n,u])=>({n,u}))}));};
+const safeUrl=u=>{u=String(u||'').trim();if(!u)return '';if(!/^[a-z][a-z0-9+.-]*:/i.test(u))u='https://'+u;return /^(https?:\/\/|mailto:)/i.test(u)?u:'';};
+function boiteModal(fresh){
+  let m;
+  m=modal('Ma boîte',h('div',{class:'grid'},
+    (fresh||boiteGroups()).map(g=>h('div',{class:'grid',style:'gap:8px'},h('h3',{},g.t),g.l.map(x=>h('a',{class:'btn',href:safeUrl(x.u)||'#',target:'_blank',rel:'noopener',style:'justify-content:flex-start;white-space:normal;padding:10px 16px'},x.n)))),
+    h('div',{class:'actions'},h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>{m.close();boiteEdit();}},'Modifier les liens'))));
+}
+function boiteEdit(){
+  const groups=JSON.parse(JSON.stringify(boiteGroups())),box=h('div',{class:'grid'}),err=h('p',{class:'small',style:'color:var(--bad)',role:'alert'});let m;
+  const inp=(o,k,label)=>h('input',{type:'text',value:o[k]||'','aria-label':label,placeholder:label,oninput:e=>{o[k]=e.target.value;}});
+  const rm=(label,fn)=>h('button',{type:'button',class:'x','aria-label':label,onclick:()=>{fn();draw();}},'×');
+  const draw=()=>box.replaceChildren(...groups.map((g,i)=>h('div',{class:'crit'},
+    h('div',{class:'gline'},inp(g,'t','Nom du groupe'),rm('Supprimer le groupe',()=>groups.splice(i,1))),
+    g.l.map((x,j)=>h('div',{class:'bline'},inp(x,'n','Nom du lien'),inp(x,'u','Adresse (https://…)'),rm('Supprimer le lien',()=>g.l.splice(j,1)))),
+    h('button',{type:'button',class:'btn sm',onclick:()=>{g.l.push({n:'',u:''});draw();}},'+ Lien'))));
+  draw();
+  m=modal('Modifier mes liens',h('div',{class:'grid'},box,
+    h('button',{type:'button',class:'btn',onclick:()=>{groups.push({t:'',l:[{n:'',u:''}]});draw();}},'+ Groupe'),err,
+    h('div',{class:'actions'},h('button',{type:'button',class:'btn primary',onclick:async()=>{
+      const out=[];
+      for(const g of groups){const l=[];for(const x of g.l){if(!x.n.trim()&&!x.u.trim())continue;const u=safeUrl(x.u);if(!x.n.trim()||!u){err.textContent='Chaque lien doit avoir un nom et une adresse web (https://…). Vérifiez « '+(x.n||x.u)+' ».';return;}l.push({n:x.n.trim(),u});}
+        if(l.length||g.t.trim())out.push({t:g.t.trim(),l});}
+      await put('settings/liens',{groups:out});m.close();toast('Liens enregistrés');boiteModal(out);}},'Enregistrer'))),'wide');
 }
 
 /* ---- PDF ---- */
@@ -2739,7 +2997,7 @@ function riskForm(existing){
 }
 
 /* ---- Vue Qualité ---- */
-function openQual(){location.hash='qualite';S.des=false;S.qual=true;S.suivi=false;S.bpf=false;S.catView=false;S.sid=null;render();window.scrollTo(0,0);}
+function openQual(){S.crm=null;location.hash='qualite';S.des=false;S.qual=true;S.suivi=false;S.bpf=false;S.catView=false;S.sid=null;render();window.scrollTo(0,0);}
 function viewQual(){
   const years=new Set([new Date().getFullYear()]);
   S.sessions.forEach(s=>(s.jours||[]).forEach(j=>years.add(+j.slice(0,4))));
@@ -3002,7 +3260,7 @@ async function exportQrPdf(s,q,rec){
 /* ---------- Rendu ---------- */
 function render(){
   const y=window.scrollY;
-  let v=(S.des?viewDes():S.qual?viewQual():S.suivi?viewSuivi():S.bpf?viewBpf():S.catView?viewCat():S.sid?viewSession():viewHome());
+  let v=(S.crm?viewCrm():S.des?viewDes():S.qual?viewQual():S.suivi?viewSuivi():S.bpf?viewBpf():S.catView?viewCat():S.sid?viewSession():viewHome());
   if(!v.classList.contains('shell')){v.querySelector('.topbar .brand')?.remove();v=h('div',{class:'shell'},navBar(),v);}
   $('#app').replaceChildren(v);
   if(y)window.scrollTo(0,y);

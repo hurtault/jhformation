@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src wss:">
+<title>Quiz JHFormation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#25112f;color:#fff;font:17px/1.4 system-ui,"Segoe UI",sans-serif}
+main{max-width:1200px;margin:0 auto;padding:22px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:30px;margin:0;text-wrap:balance}h2{font-size:19px;margin:12px 0 0;color:#f4b740}p{margin:0;color:#d9c7e4}
+button,select,input,textarea{font:inherit}
+button{font-weight:600;border:0;border-radius:9px;padding:9px 16px;cursor:pointer;background:#f4b740;color:#25112f}
+button.s{background:#4a2b5c;color:#fff}button.x{background:transparent;color:#ff9daa;border:1px solid #ff9daa}
+input[type=text],input[type=number],textarea{background:#fff;color:#1d0d26;border:0;border-radius:8px;padding:9px;width:100%}
+.barre{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.barre .fin{margin-left:auto}
+.liste{display:flex;flex-direction:column}
+.ligne{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:11px 0;border-bottom:1px solid #4a2b5c}
+.ligne .t{flex:1;min-width:240px}.ligne small{display:block;color:#c3aed1}
+.salle{display:flex;gap:34px;flex-wrap:wrap;align-items:flex-start}
+.qr{background:#fff;padding:14px;border-radius:14px;width:min(44vh,360px);height:min(44vh,360px)}.qr svg{width:100%;height:100%;display:block}
+.noms{display:flex;flex-wrap:wrap;gap:10px;align-content:flex-start}.noms button{background:#4a2b5c;color:#fff;font-size:21px}
+.question{font-size:34px;font-weight:700;color:#fff;text-wrap:balance}
+.choix{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.choix div{border-radius:12px;padding:20px;font-size:25px;display:flex;gap:16px;align-items:center;min-height:100px}
+.choix b{font-size:34px}.choix .n{margin-left:auto;font-weight:700}.choix .faux{opacity:.3}.choix .juste{outline:5px solid #fff}
+.c0{background:#b3263a}.c1{background:#1d5fbf}.c2{background:#8a6100}.c3{background:#1f7a46}
+.illu{max-height:34vh;max-width:100%;align-self:center;background:#fff;border-radius:10px}
+.chiffres{display:flex;gap:34px;font-size:26px}
+table{border-collapse:collapse;width:100%;font-size:19px}td,th{text-align:left;padding:8px 10px;border-bottom:1px solid #4a2b5c;font-variant-numeric:tabular-nums}
+.q{border:1px solid #6b4880;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:9px}
+.rep{display:flex;gap:9px;align-items:center}.rep input[type=checkbox]{width:22px;height:22px;flex:none}
+.msg{background:#4a2b5c;border-radius:10px;padding:10px 14px;color:#fff}
+:focus-visible{outline:3px solid #f4b740;outline-offset:2px}
+@media(max-width:700px){.choix{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main id="m"></main>
+<script>/*QR*/</script>
+<script>/*LIEN*/</script>
+<script>/*ECRAN*/</script>
+</body>
+</html>

@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('jhIpc', {
     events: (from, to) => ipcRenderer.invoke('agenda:events', from, to),
     file: () => ipcRenderer.invoke('agenda:file')
   },
+  cockpit: change => ipcRenderer.invoke('cockpit:open', change),
   drive: (filename, text) => ipcRenderer.invoke('backup:drive', filename, text),
   upd: {
     status: () => ipcRenderer.invoke('update:status'),

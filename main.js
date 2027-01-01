@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, shell, Menu, dialog, safeStorage } = requir
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { fileURLToPath } = require('url');
 
 const REPO_RE = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
 const RELAY_RE = /^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[\w-]+\/exec$/;
@@ -191,6 +192,7 @@ function readExport(file) {
   return out;
 }
 function setupExtraIpc() {
+  ipcMain.handle('cockpit:open', (_e, change) => openCockpit(!!change));
   ipcMain.handle('agenda:status', () => { fileText = ''; return { set: !!icalUrl() }; });
   ipcMain.handle('agenda:file', async () => {
     const r = await dialog.showOpenDialog(BrowserWindow.getAllWindows()[0], { title: 'Fichier exporté depuis Google Agenda', properties: ['openFile'], filters: [{ name: 'Agenda (.zip, .ics)', extensions: ['zip', 'ics'] }] });
@@ -234,6 +236,41 @@ function setupExtraIpc() {
       return { path: p };
     } catch (e) { return { error: 'Écriture impossible dans ce dossier' }; }
   });
+}
+
+/* ---------- Cockpit formateur : un fichier .html gardé sur le PC, jamais inclus dans le logiciel ---------- */
+const OPENABLE = /\.(pptx?|ppsx?|docx?|xlsx?|pdf|odt|odp|ods|mp4|mp3|png|jpe?g|txt)$/i;
+let cockpitWin = null;
+function openLink(url) {
+  if (/^https:\/\//i.test(url)) { shell.openExternal(url); return; }
+  if (!url.startsWith('file:')) return;
+  try {
+    const p = fileURLToPath(url.split('#')[0].split('?')[0]);
+    if (!OPENABLE.test(p)) return;
+    if (!fs.existsSync(p)) { dialog.showErrorBox('JH Formation', 'Fichier introuvable :\n' + p); return; }
+    shell.openPath(p);
+  } catch (e) { /* lien illisible : on ne fait rien */ }
+}
+async function openCockpit(change) {
+  const memo = path.join(app.getPath('userData'), 'cockpit.txt');
+  let file = ''; try { file = fs.readFileSync(memo, 'utf8'); } catch (e) { /* première fois */ }
+  if (change || !file || !fs.existsSync(file)) {
+    const r = await dialog.showOpenDialog(BrowserWindow.getAllWindows()[0], { title: 'Choisissez « Cockpit formateur CSE.html »', properties: ['openFile'], filters: [{ name: 'Page web', extensions: ['html', 'htm'] }] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    file = r.filePaths[0]; fs.writeFileSync(memo, file, 'utf8');
+    if (cockpitWin) cockpitWin.destroy();
+    cockpitWin = null;
+  }
+  if (cockpitWin) { cockpitWin.focus(); return { ok: true }; }
+  const win = new BrowserWindow({ width: 1200, height: 820, title: 'Cockpit formateur', icon: path.join(__dirname, 'icon.png'),
+    autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  win.setMenu(null);
+  win.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); openLink(url); });
+  win.on('closed', () => { if (cockpitWin === win) cockpitWin = null; });
+  cockpitWin = win;
+  win.loadFile(file);
+  return { ok: true };
 }
 
 /* ---------- Mises à jour automatiques (GitHub Releases) ---------- */
@@ -380,6 +417,8 @@ if (!lock) { app.quit(); } else {
       { label: 'Affichage', submenu: [{ role: 'reload', label: 'Actualiser' }, { role: 'zoomIn', label: 'Agrandir' }, { role: 'zoomOut', label: 'Réduire' }, { role: 'resetZoom', label: 'Taille normale' }, { role: 'togglefullscreen', label: 'Plein écran' }] }
     ]));
     createWindow();
+    // fermer la fenêtre principale ferme aussi le cockpit
+    BrowserWindow.getAllWindows()[0].on('closed', () => { if (cockpitWin) cockpitWin.destroy(); });
   });
   app.on('before-quit', flush);
   app.on('window-all-closed', () => { flush(); app.quit(); });

@@ -587,6 +587,7 @@ function navBar(){
     it('Apprenants',()=>openCrm('apprenants')),
     it('Commercial',()=>openCrm('commercial')),
     it('Impôts',()=>openCrm('impots')),
+    window.jhDesk&&window.jhDesk.cockpit?it('Cockpit CSE',()=>openCockpit(),false):null,
     it('Catalogue',()=>openCat()),
     it('Suivi et CA',()=>openSuivi()),
     it('Rapport BPF',()=>openBpf()),
@@ -2827,12 +2828,15 @@ function viewCrm(){
     'Aucun devis pour le moment. Vos factures restent dans votre logiciel de facturation.',d=>[d.entreprise,d.titre,d.numero,DEVST[d.statut][0]].join(' '));
 }
 
+/* Cockpit formateur (fichier du PC) */
+const openCockpit=change=>window.jhDesk&&window.jhDesk.cockpit&&window.jhDesk.cockpit(change===true).catch(()=>toast('Le cockpit n’a pas pu s’ouvrir.'));
 /* Ma boîte : liens modifiables */
 const boiteGroups=()=>{const x=S.settings.find(y=>y.id==='liens');return x&&x.groups?x.groups:BOITE.map(([t,l])=>({t,l:l.map(([n,u])=>({n,u}))}));};
 const safeUrl=u=>{u=String(u||'').trim();if(!u)return '';if(!/^[a-z][a-z0-9+.-]*:/i.test(u))u='https://'+u;return /^(https?:\/\/|mailto:)/i.test(u)?u:'';};
 function boiteModal(fresh){
   let m;
   m=modal('Ma boîte',h('div',{class:'grid'},
+    window.jhDesk&&window.jhDesk.cockpit?h('div',{class:'grid',style:'gap:8px'},h('h3',{},'Mes outils CSE'),h('button',{type:'button',class:'btn',style:'justify-content:flex-start',onclick:()=>openCockpit()},'Cockpit formateur CSE'),h('button',{type:'button',class:'btn sm',style:'justify-content:flex-start',onclick:()=>openCockpit(true)},'Changer le fichier du cockpit')):null,
     (fresh||boiteGroups()).map(g=>h('div',{class:'grid',style:'gap:8px'},h('h3',{},g.t),g.l.map(x=>h('a',{class:'btn',href:safeUrl(x.u)||'#',target:'_blank',rel:'noopener',style:'justify-content:flex-start;white-space:normal;padding:10px 16px'},x.n)))),
     h('div',{class:'actions'},h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>{m.close();boiteEdit();}},'Modifier les liens'))));
 }
@@ -2855,7 +2859,7 @@ function boiteEdit(){
 }
 
 /* ---------- Accueil : tableau de bord ---------- */
-const NAVI={'Impôts':'M7 17L17 7M8 8.5a1.5 1.5 0 100-.1M16 15.5a1.5 1.5 0 100-.1M4 4h16v16H4z',
+const NAVI={'Cockpit CSE':'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2','Impôts':'M7 17L17 7M8 8.5a1.5 1.5 0 100-.1M16 15.5a1.5 1.5 0 100-.1M4 4h16v16H4z',
   'Accueil':'M3 11l9-8 9 8M5 10v10h14V10','Sessions':'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4',
   'Entreprises':'M4 21V4h10v17M14 9h6v12M8 8h2M8 12h2M8 16h2M3 21h18','Apprenants':'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-5 15-5 16 0',
   'Commercial':'M4 7h16v13H4zM9 7V4h6v3M4 12h16','Catalogue':'M4 4h6l2 2 2-2h6v15h-6l-2 2-2-2H4zM12 6v15',
@@ -2938,7 +2942,7 @@ function viewAccueil(){
     room('Apprenants',people().length+' fiches','Apprenants',()=>openCrm('apprenants')),
     room('Catalogue','Programmes','Catalogue',()=>openCat()),
     room('Désinfection','Mannequins','Désinfection',()=>openDes()),
-    room('Ma boîte','Mes liens','Ma boîte',()=>boiteModal())));
+    room('Ma boîte','Mes liens','Ma boîte',()=>boiteModal()),window.jhDesk&&window.jhDesk.cockpit?room('Cockpit CSE','Déroulé et minuteur','Cockpit CSE',()=>openCockpit()):null));
   page.append(hero,kpis,h('div',{class:'cols'},monthCard(byDay,today),side),h('div',{class:'cols even'},year,rooms));
   return h('div',{class:'shell'},navBar(),h('main',{},page));
 }

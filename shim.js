@@ -37,7 +37,7 @@
       return ipc.save(o.filename, o.data);
     }
   };
-  window.jhDesk = { relay: ipc.relay, openFolder: ipc.folder, update: ipc.upd, agenda: ipc.agenda, drive: ipc.drive };
+  window.jhDesk = { relay: ipc.relay, openFolder: ipc.folder, update: ipc.upd, agenda: ipc.agenda, drive: ipc.drive, cockpit: ipc.cockpit };
   var mcp = { callTool: function (server, tool, input) {
     return ipc.agenda.events(input.startTime, input.endTime).then(function (r) {
       if (r.error) throw new Error(r.error);

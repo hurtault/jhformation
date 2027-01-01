@@ -31,6 +31,31 @@ table{border-collapse:collapse;width:100%;font-size:19px}td,th{text-align:left;p
 .rep{display:flex;gap:9px;align-items:center}.rep input[type=checkbox]{width:22px;height:22px;flex:none}
 .msg{background:#4a2b5c;border-radius:10px;padding:10px 14px;color:#fff}
 :focus-visible{outline:3px solid #f4b740;outline-offset:2px}
+.centre{text-align:center}.podium{margin-top:18px!important}
+.double{align-self:flex-start;background:#f4b740;color:#25112f;font-weight:800;font-size:24px;border-radius:99px;padding:6px 20px}
+.double.anim{animation:pop .7s cubic-bezier(.2,1.8,.4,1) both}
+.barres{display:flex;justify-content:center;align-items:flex-end;gap:28px}
+.barres>div{display:flex;flex-direction:column;align-items:center;gap:6px;width:90px;font-size:22px;font-weight:700}
+.barres i{display:block;width:100%;border-radius:8px 8px 0 0}.barres .faux{opacity:.45}
+.barres.anim i{animation:pousse .8s ease-out both;transform-origin:bottom}
+.rangs{list-style:none;margin:0 auto;padding:0;width:100%;max-width:760px;display:flex;flex-direction:column;gap:10px}
+.rangs li{height:64px;display:flex;align-items:center;gap:18px;background:#fff;color:#25112f;border-radius:12px;padding:0 22px;font-size:26px;font-weight:700}
+.rangs em{font-style:normal;width:34px}.rangs span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.rangs small{font-size:18px;color:#6b4880}.rangs .monte{color:#1f7a46}
+.rangs b{min-width:90px;text-align:right;font-variant-numeric:tabular-nums}
+.rangs.anim li{animation:glisse .9s cubic-bezier(.3,.9,.3,1) 1.2s both}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;max-width:820px;width:100%;margin:0 auto;text-align:center}
+.podium .qui{display:flex;flex-direction:column;padding-bottom:10px;overflow-wrap:anywhere}.podium strong{font-size:30px}.podium span{font-size:21px;color:#f4b740}.podium small{color:#d9c7e4}
+.socle{display:flex;justify-content:center;padding-top:12px;font-size:56px;font-weight:800;border-radius:12px 12px 0 0;color:#25112f}
+.m0 .socle{height:230px;background:#f4b740}.m1 .socle{height:165px;background:#cfd3dc}.m2 .socle{height:115px;background:#d9955b}
+.podium.anim .socle{animation:pousse .7s ease-out both;transform-origin:bottom}.podium.anim .qui{animation:pop .6s cubic-bezier(.2,1.8,.4,1) both}
+.podium.anim .m2 *{animation-delay:.3s}.podium.anim .m1 *{animation-delay:1.3s}.podium.anim .m0 *{animation-delay:2.4s}
+.confettis{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.confettis i{position:absolute;top:-20px;width:10px;height:16px;animation:tombe linear both}
+@keyframes pop{from{transform:scale(.2);opacity:0}to{transform:none;opacity:1}}
+@keyframes pousse{from{transform:scaleY(0)}to{transform:none}}
+@keyframes glisse{from{transform:translateY(calc(var(--d) * 74px))}to{transform:none}}
+@keyframes tombe{from{transform:translateY(0) rotate(0)}to{transform:translateY(110vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 @media(max-width:700px){.choix{grid-template-columns:1fr}}
 </style>
 </head>

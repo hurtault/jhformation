@@ -77,6 +77,7 @@
           } });
           return h('div', { class: 'q' },
             h('div', { class: 'barre' }, h('b', {}, 'Question ' + (i + 1)), h('label', { class: 'fin' }, 'Secondes ', h('input', { type: 'number', min: '5', max: '240', value: q.t, style: 'width:90px', oninput: function (e) { q.t = +e.target.value || 30; } })),
+              h('label', {}, h('input', { type: 'checkbox', checked: !!q.x2, onchange: function (e) { q.x2 = e.target.checked; } }), ' Compte double'),
               h('button', { class: 'x', onclick: function () { z.questions.splice(i, 1); voir(); } }, 'Retirer')),
             h('textarea', { rows: '2', 'aria-label': 'Question', value: null, oninput: function (e) { q.q = e.target.value; } }, q.q),
             q.c.map(function (txt, j) {
@@ -95,7 +96,7 @@
         q.c.forEach(function (t, j) { if (t.trim()) { if (q.ok.indexOf(j) >= 0) ok.push(c.length); c.push(t.trim()); } });
         if (!q.q.trim() && !c.length) return;
         if (!faute && (!q.q.trim() || c.length < 2 || !ok.length)) faute = 'Question ' + (i + 1) + ' : il faut le texte, au moins 2 réponses et 1 bonne réponse cochée.';
-        var o = { q: q.q.trim(), c: c, ok: ok, t: Math.min(240, Math.max(5, q.t || 30)) }; if (q.img) o.img = q.img; qs.push(o);
+        var o = { q: q.q.trim(), c: c, ok: ok, t: Math.min(240, Math.max(5, q.t || 30)) }; if (q.img) o.img = q.img; if (q.x2) o.x2 = true; qs.push(o);
       });
       if (!z.titre.trim()) faute = 'Donnez un titre au QCM.';
       else if (!qs.length) faute = 'Ajoutez au moins une question.';
@@ -130,7 +131,7 @@
       if (!c) return;
       g.v = Math.max(g.v + 1, Date.now());
       var s = { v: g.v, ph: g.ph, titre: z.titre, n: g.i + 1, tot: z.questions.length, qid: g.salle + g.i, in: ids(), out: g.out, got: [] };
-      if (g.ph === 'q' || g.ph === 'r') { s.q = ques().q; s.c = ques().c; s.got = repondu(); }
+      if (g.ph === 'q' || g.ph === 'r') { s.x2 = !!ques().x2; s.q = ques().q; s.c = ques().c; s.got = repondu(); }
       if (g.ph === 'r') s.ok = ques().ok;
       if (g.ph === 'r' || g.ph === 'end') {
         s.res = {};
@@ -150,13 +151,15 @@
         if (repondu().length === ids().length) corriger(); else voir();
       }
     }
-    function lancer() { g.ph = 'q'; g.debut = Date.now(); ids().forEach(function (p) { g.j[p].gain = 0; }); diffuser(); voir(); }
+    function lancer() { g.vue = ''; g.ph = 'q'; g.debut = Date.now(); ids().forEach(function (p) { g.j[p].gain = 0; }); diffuser(); voir(); }
     function corriger() {
       if (g.ph !== 'q') return;
       var q = ques();
+      g.avant = {}; classement().forEach(function (x, n) { g.avant[x.p] = n; });
       ids().forEach(function (p) {
         var e = g.j[p], juste = e.rep[g.i] != null && q.ok.indexOf(e.rep[g.i]) >= 0;
         e.gain = juste ? (g.chrono ? Math.round(1000 - 500 * Math.min(1, (e.quand - g.debut) / (q.t * 1000))) : 1000) : 0;
+        if (q.x2) e.gain *= 2;
         e.score += e.gain; if (juste) e.bons++;
       });
       g.ph = 'r'; diffuser(); voir();
@@ -176,6 +179,7 @@
     function repondu_(i) { var t = ids(); return t.length ? Math.round(100 * t.filter(function (p) { return z.questions[i].ok.indexOf(g.j[p].rep[i]) >= 0; }).length / t.length) : 0; }
     function quitter() {
       clearInterval(tic);
+      document.querySelectorAll('.confettis').forEach(function (e) { e.remove(); });
       if (c) { c.publier('jhf/q/' + g.salle + '/h', new Uint8Array(0), true); var x = c; setTimeout(function () { x.fermer(); }, 300); }
       accueil();
     }
@@ -198,20 +202,74 @@
             nb ? h('p', {}, 'Cliquez sur un nom pour le retirer.') : null)));
         return;
       }
+      if (g.ph === 'r' && g.vue === 'cl') return voirClassement(tete, coupure);
       if (g.ph === 'q' || g.ph === 'r') {
-        var q = ques(), corr = g.ph === 'r';
-        page(tete, coupure, h('div', { class: 'question' }, q.q), q.img ? h('img', { class: 'illu', src: q.img, alt: 'Illustration de la question' }) : null,
+        var q = ques(), corr = g.ph === 'r', dernier = g.i + 1 >= z.questions.length;
+        page(tete, coupure, q.x2 ? h('div', { class: 'double' + (!corr && neuf('x2' + g.i) ? ' anim' : '') }, 'Points doublés ×2') : null,
+          h('div', { class: 'question' }, q.q), corr ? barres(q) : q.img ? h('img', { class: 'illu', src: q.img, alt: 'Illustration de la question' }) : null,
           h('div', { class: 'choix' }, q.c.map(function (t, j) {
-            var n = ids().filter(function (p) { return g.j[p].rep[g.i] === j; }).length;
-            return h('div', { class: 'c' + j + (corr ? (q.ok.indexOf(j) >= 0 ? ' juste' : ' faux') : '') }, h('b', {}, 'ABCD'[j]), h('span', {}, t), corr ? h('span', { class: 'n' }, (q.ok.indexOf(j) >= 0 ? '✓ ' : '') + n) : null);
+            return h('div', { class: 'c' + j + (corr ? (q.ok.indexOf(j) >= 0 ? ' juste' : ' faux') : '') }, h('b', {}, 'ABCD'[j]), h('span', {}, t), corr && q.ok.indexOf(j) >= 0 ? h('span', { class: 'n' }, '✓') : null);
           })),
           h('div', { class: 'barre' }, h('div', { class: 'chiffres' }, h('span', {}, repondu().length + ' / ' + ids().length + ' réponses'), !corr && g.chrono ? h('span', { id: 'reste' }, reste() + ' s') : null),
-            corr ? h('button', { class: 'fin', onclick: suivant }, g.i + 1 < z.questions.length ? 'Question suivante' : 'Voir les résultats') : h('button', { class: 'fin', onclick: corriger }, 'Afficher la correction')),
-          corr && g.rang ? h('p', {}, 'En tête : ' + classement().slice(0, 3).map(function (x, n) { return (n + 1) + '. ' + x.nom + ' (' + x.s + ')'; }).join('   ')) : null);
+            !corr ? h('button', { class: 'fin', onclick: corriger }, 'Afficher la correction')
+              : g.rang && !dernier ? h('button', { class: 'fin', onclick: function () { g.vue = 'cl'; voir(); } }, 'Voir le classement')
+              : h('button', { class: 'fin', onclick: suivant }, dernier ? (g.rang ? 'Voir le podium' : 'Voir les résultats') : 'Question suivante')));
         return;
       }
+      if (g.rang && g.fiche && g.vue !== 'tab') return voirPodium(tete);
       page(tete, h('h1', {}, 'Quiz terminé'), g.fiche ? tableau(g.fiche, g.rang) : h('p', {}, 'Aucun participant.'),
         g.fiche ? h('div', { class: 'barre' }, h('button', { onclick: function () { csv(g.fiche); } }, 'Enregistrer en fichier Excel (CSV)')) : null);
+    }
+    /* Une animation ne joue qu'une fois : un nouvel affichage (reconnexion, arrivée tardive) montre l'état final. */
+    function neuf(cle_) { g.joue = g.joue || {}; if (g.joue[cle_]) return false; g.joue[cle_] = 1; return true; }
+    var calme = function () { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; };
+    function barres(q) {
+      var n = q.c.map(function (_t, j) { return ids().filter(function (p) { return g.j[p].rep[g.i] === j; }).length; });
+      var max = Math.max.apply(null, n.concat(1));
+      return h('div', { class: 'barres' + (neuf('b' + g.i) ? ' anim' : '') }, n.map(function (v, j) {
+        var juste = q.ok.indexOf(j) >= 0;
+        return h('div', { class: juste ? '' : 'faux' }, h('strong', {}, String(v)), h('i', { class: 'c' + j, style: 'height:' + Math.max(6, Math.round(130 * v / max)) + 'px' }), h('span', {}, 'ABCD'[j] + (juste ? ' ✓' : '')));
+      }));
+    }
+    function compter(el, de, a) {
+      if (calme() || de === a) { el.textContent = a; return; }
+      var t0 = null;
+      el.textContent = de;
+      requestAnimationFrame(function pas(t) {
+        if (t0 === null) t0 = t;
+        var x = Math.min(1, Math.max(0, (t - t0 - 500) / 900));
+        el.textContent = Math.round(de + (a - de) * x);
+        if (x < 1) requestAnimationFrame(pas);
+      });
+    }
+    function voirClassement(tete, coupure) {
+      var anime = neuf('cl' + g.i);
+      page(tete, coupure, h('h1', { class: 'centre' }, 'Classement'),
+        h('ol', { class: 'rangs' + (anime ? ' anim' : '') }, classement().slice(0, 5).map(function (x, n) {
+          var e = g.j[x.p], avant = g.avant && g.avant[x.p] != null ? g.avant[x.p] : n, monte = avant - n;
+          var points = h('b', {}, String(x.s));
+          if (anime) compter(points, x.s - e.gain, x.s);
+          return h('li', { style: '--d:' + Math.max(-4, Math.min(4, monte)) }, h('em', {}, String(n + 1)), h('span', {}, x.nom),
+            monte > 0 ? h('small', { class: 'monte' }, '▲ ' + monte) : null, e.gain ? h('small', {}, '+' + e.gain) : null, points);
+        })),
+        h('div', { class: 'barre' }, h('button', { class: 'fin', onclick: suivant }, 'Question suivante')));
+    }
+    function voirPodium(tete) {
+      var anime = neuf('podium'), top = classement().slice(0, 3);
+      var marche = function (n) {
+        var x = top[n];
+        return x ? h('div', { class: 'm' + n }, h('div', { class: 'qui' }, h('strong', {}, x.nom), h('span', {}, x.s + ' points'), h('small', {}, x.b + ' / ' + z.questions.length + ' bonnes réponses')), h('div', { class: 'socle' }, String(n + 1))) : h('div', {});
+      };
+      page(tete, h('h1', { class: 'centre' }, 'Le podium'), h('div', { class: 'podium' + (anime ? ' anim' : '') }, marche(1), marche(0), marche(2)),
+        h('div', { class: 'barre' }, h('button', { class: 'fin', onclick: function () { g.vue = 'tab'; voir(); } }, 'Voir tous les résultats')));
+      if (anime && !calme()) confettis();
+    }
+    function confettis() {
+      var couleurs = ['#f4b740', '#ff6b7d', '#5aa2ff', '#5fd08a', '#ffffff'];
+      var boite = h('div', { class: 'confettis', 'aria-hidden': 'true' });
+      for (var i = 0; i < 120; i++) boite.append(h('i', { style: 'left:' + Math.random() * 100 + '%;background:' + couleurs[i % 5] + ';animation-delay:' + (2.4 + Math.random() * 1.6) + 's;animation-duration:' + (2.5 + Math.random() * 2) + 's' }));
+      document.body.append(boite);
+      setTimeout(function () { boite.remove(); }, 9000);
     }
     tic = setInterval(function () {
       if (jeu !== g) return clearInterval(tic);

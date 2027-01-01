@@ -17,6 +17,7 @@ button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:16px;cur
 .ch b{font-size:24px;min-width:24px}.c0{background:#b3263a}.c1{background:#1d5fbf}.c2{background:#8a6100}.c3{background:#1f7a46}
 .ch[disabled]{opacity:.35;cursor:default}.ch.choisi{opacity:1;outline:4px solid #fff}
 .gros{font-size:30px;font-weight:700;color:#fff}
+.double{align-self:flex-start;background:#f4b740;color:#25112f;font-weight:800;border-radius:99px;padding:4px 14px}
 .bon{color:#8ef0ad}.mauvais{color:#ff9daa}
 :focus-visible{outline:3px solid #f4b740;outline-offset:2px}
 </style>
@@ -147,11 +148,14 @@ var JHF = (function () {
       return;
     }
     if (!dedans || s.ph === 'lobby') { m.append(el('h1', {}, dedans ? 'Vous êtes inscrit' : 'Inscription…'), el('p', {}, 'Le quiz va commencer. Regardez l’écran.')); return; }
-    m.append(el('p', {}, 'Question ' + s.n + ' sur ' + s.tot), el('h1', {}, s.q));
+    m.append(el('p', {}, 'Question ' + s.n + ' sur ' + s.tot));
+    if (s.x2) m.append(el('p', { class: 'double' }, 'Points doublés ×2'));
+    m.append(el('h1', {}, s.q));
     var mien = choix[s.qid];
     if (s.ph === 'r') {
       var juste = mien != null && s.ok.indexOf(mien) >= 0;
       m.append(el('p', { class: 'gros ' + (juste ? 'bon' : 'mauvais') }, mien == null ? 'Pas de réponse' : juste ? 'Bonne réponse' + (r && r.g ? ' : +' + r.g : '') : 'Mauvaise réponse'));
+      if (r && r.rank) m.append(el('p', { class: 'gros' }, 'Vous êtes ' + r.rank + (r.rank === 1 ? 'er' : 'e') + ' sur ' + s.in.length));
       m.append(el('p', {}, 'Réponse attendue : ' + s.ok.map(function (j) { return s.c[j]; }).join(' ou ')));
       return;
     }

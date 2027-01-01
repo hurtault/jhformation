@@ -8,6 +8,12 @@ contextBridge.exposeInMainWorld('jhIpc', {
   save: (filename, d) => ipcRenderer.invoke('file:save', filename, d),
   relay: o => ipcRenderer.invoke('relay', o),
   folder: () => ipcRenderer.invoke('app:folder'),
+  agenda: {
+    status: () => ipcRenderer.invoke('agenda:status'),
+    set: url => ipcRenderer.invoke('agenda:set', url),
+    events: (from, to) => ipcRenderer.invoke('agenda:events', from, to)
+  },
+  drive: (filename, text) => ipcRenderer.invoke('backup:drive', filename, text),
   upd: {
     status: () => ipcRenderer.invoke('update:status'),
     configure: () => ipcRenderer.invoke('update:configure'),

@@ -270,7 +270,16 @@ button.kpi{cursor:pointer}button.kpi:hover{border-color:var(--accent)}
 @media (max-width:980px){.cols,.cols.even{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:820px){.shell{display:block}.nav button{gap:7px}.hero h1{font-size:2rem}}
 @media (max-width:420px){.cal{gap:3px}.day{height:40px}.hero .sun{width:44px;height:44px;margin-left:-22px;top:20px}.kpi b{font-size:1.35rem}}
+.imp-row{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px 14px;align-items:center}
+.imp-row>div{display:grid;gap:2px;min-width:0}.imp-row span{white-space:normal}
+.imp-row .imp-r{justify-items:end}.imp-row .imp-r .pill{white-space:nowrap}
+.imp-out{display:grid;gap:6px}.imp-l{display:flex;justify-content:space-between;gap:12px}.imp-l.tot{border-top:1px solid var(--line);padding-top:8px;font-size:1.1rem}
+@media (max-width:520px){.imp-row .imp-r .pill{white-space:normal;text-align:right;max-width:130px}}
+.agrow{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}.agrow>span{display:grid;min-width:0}.agrow .pcb{flex:none;margin-top:2px}
+summary{cursor:pointer;font-weight:600}
+#ag-url{width:100%;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 </style>
+
 </head>
 <body>
 <div id="app"><main class="wrap"><p class="muted" style="padding:40px 0">Chargement des sessions…</p></main></div>
@@ -499,6 +508,7 @@ async function boot(saved){
   if(!api){S.err="Cette page garde ses données sur claude.ai. Ouvrez-la depuis votre compte pour l'utiliser.";render();return;}
   try{S.db=await api.use('db');}catch(e){S.db=null;}
   try{S.dl=await api.use('downloads');}catch(e){S.dl=null;}
+  try{S.mcp=await api.use('mcp');}catch(e){S.mcp=null;}
   if(!S.db){S.err="Connectez-vous à claude.ai pour retrouver vos sessions : la base de données n'est pas disponible dans cette vue.";render();return;}
   startSync();
   const timer=setTimeout(()=>{if(!COLS.every(c=>S.loaded[c])){S.slow=true;schedule();}},10000);
@@ -512,7 +522,7 @@ async function boot(saved){
   });
 }
 function applyRoute(forced){
-  S.bpf=location.hash==='#bpf';S.suivi=location.hash==='#suivi';S.catView=location.hash==='#catalogue';S.qual=location.hash==='#qualite';S.des=location.hash==='#desinfection';S.crm=/^#(accueil|entreprises|apprenants|commercial)$/.test(location.hash)?location.hash.slice(1):null;
+  S.bpf=location.hash==='#bpf';S.suivi=location.hash==='#suivi';S.catView=location.hash==='#catalogue';S.qual=location.hash==='#qualite';S.des=location.hash==='#desinfection';S.crm=/^#(accueil|entreprises|apprenants|commercial|impots)$/.test(location.hash)?location.hash.slice(1):null;
   const m=/^#s-([a-z0-9]+)$/.exec(location.hash||'');
   const sid=forced!==undefined&&forced!==null?forced:(m?m[1]:null);
   if(sid!==S.sid){S.sid=sid||null;S.day=null;}
@@ -567,7 +577,7 @@ function todoPanel(list){
 }
 const BOITE=[["Mes supports de formation", [["Habilitation électrique : électriciens (3 jours)", "https://claude.ai/artifact/8FU3tVSBL4t4cPDxngEg3E"], ["Habilitation électrique : non-électriciens (2 jours)", "https://claude.ai/artifact/54Rro7xDFB6x2pQqmees5e"]]], ["Mon site et mon catalogue", [["jhformation.com", "https://jhformation.com/"], ["Catalogue en ligne", "https://jhformation.catalogueformpro.com/"]]], ["Mon bureau", [["Mes mails (Gmail)", "https://mail.google.com/"], ["Mon agenda", "https://calendar.google.com/"], ["Mes fichiers (Drive)", "https://drive.google.com/"], ["Déclarer le BPF", "https://www.monactiviteformation.emploi.gouv.fr/"]]]];
 function navBar(){
-  const at=S.crm?S.crm[0].toUpperCase()+S.crm.slice(1):S.des?'Désinfection':S.qual?'Qualité':S.suivi?'Suivi et CA':S.bpf?'Rapport BPF':S.catView?'Catalogue':'Sessions';
+  const at=S.crm==='impots'?'Impôts':S.crm?S.crm[0].toUpperCase()+S.crm.slice(1):S.des?'Désinfection':S.qual?'Qualité':S.suivi?'Suivi et CA':S.bpf?'Rapport BPF':S.catView?'Catalogue':'Sessions';
   const it=(label,fn,need=true)=>h('button',{type:'button',disabled:need&&!S.db,'aria-current':at===label?'page':null,onclick:fn},navIcon(label),label);
   return h('nav',{class:'nav','aria-label':'Menu principal'},
     h('div',{class:'logo'},h('img',{src:BRAND.logo.d,alt:''}),h('span',{},'JHFormation')),
@@ -576,6 +586,7 @@ function navBar(){
     it('Entreprises',()=>openCrm('entreprises')),
     it('Apprenants',()=>openCrm('apprenants')),
     it('Commercial',()=>openCrm('commercial')),
+    it('Impôts',()=>openCrm('impots')),
     it('Catalogue',()=>openCat()),
     it('Suivi et CA',()=>openSuivi()),
     it('Rapport BPF',()=>openBpf()),
@@ -593,7 +604,7 @@ function viewHome(){
     h('div',{class:'headrow'},h('h1',{},'Mes sessions'),
       h('div',{class:'toolbar',style:'margin:0'},
         S.desk&&relayOn()?h('button',{type:'button',class:'btn',disabled:TT.sync.busy,onclick:()=>relaySync(true),title:TT.sync.err||(TT.sync.ts?'Dernière synchronisation : '+fmtTs(TT.sync.ts):'')},TT.sync.busy?'Synchronisation…':'Récupérer les réponses'):null,
-        h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:()=>sessionForm()},'+ Nouvelle session'))),
+        agBtn(),h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:()=>sessionForm()},'+ Nouvelle session'))),
     statusNotice());
   const main=h('div',{class:'shell'},navBar(),h('main',{},page));
   if(!S.loaded.sessions&&!S.err){page.append(h('p',{class:'muted'},'Chargement…'));return main;}
@@ -2566,6 +2577,7 @@ function dataModal(){
     h('h3',{style:'margin-top:8px'},'Sauvegarde complète'),
     h('p',{class:'small muted'},'Un fichier avec toutes vos données (sessions, signatures, avis, réglages). Il sert d’archive et permet de passer les données entre la version en ligne et le logiciel Windows.'),
     h('button',{type:'button',class:'btn',onclick:backupExport},'Enregistrer une sauvegarde'),
+    driveBtn(),
     field('Ajouter les données d’une sauvegarde',file,null,'bk-file')));
 }
 
@@ -2794,6 +2806,7 @@ function listView(title,addLabel,onAdd,tools,items,row,emptyText,filterText){
 }
 function viewCrm(){
   if(S.crm==='accueil')return viewAccueil();
+  if(S.crm==='impots')return viewImpots();
   if(S.crm==='entreprises')return listView('Entreprises','+ Nouvelle entreprise',()=>companyForm(),()=>null,companies(),
     c=>linkRow(c.nom,[c.contact,c.email,c.tel].filter(Boolean).join(', ')||'Fiche à compléter',()=>companyForm(c)),'Aucune entreprise pour le moment.',c=>[c.nom,c.contact,c.email].join(' '));
   if(S.crm==='apprenants'){
@@ -2842,7 +2855,7 @@ function boiteEdit(){
 }
 
 /* ---------- Accueil : tableau de bord ---------- */
-const NAVI={
+const NAVI={'Impôts':'M7 17L17 7M8 8.5a1.5 1.5 0 100-.1M16 15.5a1.5 1.5 0 100-.1M4 4h16v16H4z',
   'Accueil':'M3 11l9-8 9 8M5 10v10h14V10','Sessions':'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4',
   'Entreprises':'M4 21V4h10v17M14 9h6v12M8 8h2M8 12h2M8 16h2M3 21h18','Apprenants':'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-5 15-5 16 0',
   'Commercial':'M4 7h16v13H4zM9 7V4h6v3M4 12h16','Catalogue':'M4 4h6l2 2 2-2h6v15h-6l-2 2-2-2H4zM12 6v15',
@@ -2897,7 +2910,7 @@ function viewAccueil(){
     h('p',{class:'cap'},fmt(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'})),
     h('h1',{},(hr>=18||hr<5)?'Bonsoir':'Bonjour'),h('p',{class:'next'},line),
     h('div',{class:'acts'},h('button',{type:'button',class:'btn primary',disabled:!S.db,onclick:()=>sessionForm()},'+ Nouvelle session'),
-      h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>devisForm()},'+ Nouveau devis')));
+      h('button',{type:'button',class:'btn',disabled:!S.db,onclick:()=>devisForm()},'+ Nouveau devis'),agBtn(),driveBtn()));
   const yr=list.filter(s=>String(s.debut||'').startsWith(Y)),done=yr.filter(s=>String(s.fin||s.debut)<=today);
   const ca=yr.reduce((t,s)=>t+montantOf(s),0),obj=toNum((S.settings.find(x=>x.id==='objectif')||{}).montant);
   const days=Object.keys(byDay).filter(k=>k.startsWith(Y)).length;
@@ -2913,6 +2926,7 @@ function viewAccueil(){
   const side=h('div',{class:'col'},todo);
   if(due.length)side.append(h('div',{class:'card'},h('h3',{},'Devis à relancer'),due.slice(0,5).map(d=>h('button',{type:'button',class:'line',onclick:()=>devisForm(d)},h('b',{},d.entreprise),h('span',{},d.numero)))));
   const coming=list.filter(s=>String(s.fin||s.debut)>=today&&s.debut).slice(0,4);
+  const ic=impCard();if(ic)side.prepend(ic);
   side.append(h('div',{class:'card'},h('h3',{},'Prochaines sessions'),
     coming.length?coming.map(s=>h('button',{type:'button',class:'line',onclick:()=>go(s.id)},h('b',{},s.titre||'Session'),h('span',{},fmt(s.debut,{day:'numeric',month:'short'})))):h('p',{class:'muted small'},'Aucune pour le moment.')));
   const per=Array.from({length:12},(_,m)=>Object.keys(byDay).filter(k=>k.startsWith(Y+'-'+pad2(m+1))).length),max=Math.max(1,...per);
@@ -2928,6 +2942,184 @@ function viewAccueil(){
   page.append(hero,kpis,h('div',{class:'cols'},monthCard(byDay,today),side),h('div',{class:'cols even'},year,rooms));
   return h('div',{class:'shell'},navBar(),h('main',{},page));
 }
+/* ---------- Impôts et URSSAF (micro-entreprise BNC) ---------- */
+const IMP_DEF={per:'mois',urssaf:'25,6',cfp:'0,2',vl:'2,2',vlOn:true};
+const impCfg=()=>Object.assign({},IMP_DEF,S.settings.find(x=>x.id==='impots')||{});
+const r2=x=>Math.round(x*100)/100;
+function impCalc(base){const c=impCfg();const u=r2(base*toNum(c.urssaf)/100),f=r2(base*toNum(c.cfp)/100),v=c.vlOn?r2(base*toNum(c.vl)/100):0;return {u,f,v,t:r2(u+f+v)};}
+function impPeriods(year){
+  const trim=impCfg().per==='trim',n=trim?4:12,today=iso(new Date());
+  return Array.from({length:n},(_,i)=>{
+    const m0=trim?i*3:i,m1=trim?i*3+2:i;
+    const from=iso(new Date(year,m0,1)),to=iso(new Date(year,m1+1,0));
+    const limite=iso(new Date(year,m1+2,0));
+    const key=trim?year+'-T'+(i+1):year+'-'+pad2(i+1);
+    const label=trim?(i+1)+(i?'e':'er')+' trimestre '+year:new Date(year,i,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+    const ses=S.sessions.filter(s=>{const d=String(s.fin||s.debut||'');return d>=from&&d<=to;});
+    const prevu=r2(ses.reduce((t,s)=>t+montantOf(s),0)),sans=ses.filter(s=>!montantOf(s)).length;
+    const rec=S.settings.find(x=>x.id==='imp_'+key)||{};
+    const saisi=rec.base!=null&&rec.base!=='',base=saisi?toNum(rec.base):prevu;
+    const etat=rec.paye?'paye':to>=today?'encours':limite>=today?'adeclarer':'verifier';
+    return Object.assign({key,label:label.charAt(0).toUpperCase()+label.slice(1),from,to,limite,prevu,sans,rec,saisi,base,etat},impCalc(base));
+  });
+}
+const IMPET={paye:['Payé','ok'],encours:['En cours ou à venir',''],adeclarer:['À déclarer','warn'],verifier:['Non noté comme payé','bad']};
+function impForm(p){
+  const iB=h('input',{type:'text',id:'ip-base',inputmode:'decimal',value:p.saisi?p.rec.base:(p.prevu?String(p.prevu).replace('.',','):'')});
+  const iD=h('input',{type:'date',id:'ip-date',value:p.rec.paye||''});
+  const iM=h('input',{type:'text',id:'ip-mt',inputmode:'decimal',value:p.rec.montantPaye||'',placeholder:'Montant réellement prélevé'});
+  const out=h('div',{class:'card imp-out','aria-live':'polite'});
+  const draw=()=>{const c=impCfg(),r=impCalc(toNum(iB.value));out.replaceChildren(
+    ...[['Cotisations URSSAF ('+c.urssaf+' %)',r.u],['Formation professionnelle, CFP ('+c.cfp+' %)',r.f]].concat(c.vlOn?[['Versement libératoire de l’impôt ('+c.vl+' %)',r.v]]:[]).map(x=>h('div',{class:'imp-l'},h('span',{},x[0]),h('b',{},eur(x[1])))),
+    h('div',{class:'imp-l tot'},h('span',{},'Total à payer'),h('b',{},eur(r.t))));};
+  iB.addEventListener('input',draw);draw();
+  const save=async()=>{await put('settings/imp_'+p.key,{base:iB.value.trim(),paye:iD.value,montantPaye:iM.value.trim()});document.querySelector('.sheet .x')?.click();toast('Enregistré');};
+  modal(p.label,h('div',{class:'grid'},
+    field('Montant encaissé sur la période (€)',iB,'Proposé d’après vos sessions ('+eur(p.prevu)+(p.sans?', '+p.sans+' sans montant':'')+'). Corrigez avec ce que vous avez réellement encaissé.','ip-base'),
+    out,
+    h('p',{class:'small muted'},'À déclarer et payer au plus tard le '+dShort(p.limite)+' (report si ce jour tombe un week-end).'),
+    h('div',{class:'two'},field('Payé le',iD,null,'ip-date'),field('Montant prélevé (€)',iM,null,'ip-mt')),
+    h('div',{class:'actions'},h('button',{type:'button',class:'btn primary',onclick:save},'Enregistrer'))));
+}
+function impReglages(){
+  const c=impCfg();
+  const iP=h('select',{id:'ir-per'},h('option',{value:'mois'},'Chaque mois'),h('option',{value:'trim'},'Chaque trimestre'));iP.value=c.per;
+  const num=(id,v)=>h('input',{type:'text',id,inputmode:'decimal',value:v});
+  const iU=num('ir-u',c.urssaf),iF=num('ir-f',c.cfp),iV=num('ir-v',c.vl);
+  const iO=h('input',{type:'checkbox',class:'pcb',id:'ir-on'});iO.checked=!!c.vlOn;
+  modal('Réglages des cotisations',h('div',{class:'grid'},
+    field('Je déclare à l’URSSAF',iP,null,'ir-per'),
+    h('div',{class:'two'},field('Cotisations URSSAF (%)',iU,null,'ir-u'),field('CFP (%)',iF,null,'ir-f')),
+    h('label',{style:'display:flex;gap:10px;align-items:center'},iO,'J’ai opté pour le versement libératoire'),
+    field('Versement libératoire (%)',iV,null,'ir-v'),
+    h('p',{class:'small muted'},'Taux BNC hors Cipav de 2026, sans nouveau taux publié pour 2027 fin 2026. Avec l’Acre (début d’activité), le taux de cotisations est réduit : modifiez-le ici.'),
+    h('div',{class:'actions'},h('button',{type:'button',class:'btn primary',onclick:async()=>{await put('settings/impots',{per:iP.value,urssaf:iU.value.trim(),cfp:iF.value.trim(),vl:iV.value.trim(),vlOn:iO.checked});document.querySelector('.sheet .x')?.click();toast('Réglages enregistrés');}},'Enregistrer'))));
+}
+async function impCsv(year){
+  const q=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"',n=x=>String(x).replace('.',',');
+  const rows=[['Période','Encaissé','Origine','URSSAF','CFP','Versement libératoire','Total calculé','Échéance','Payé le','Montant prélevé']]
+    .concat(impPeriods(year).map(p=>[p.label,n(p.base),p.saisi?'saisi':'d’après les sessions',n(p.u),n(p.f),n(p.v),n(p.t),p.limite,p.rec.paye||'',p.rec.montantPaye||'']));
+  try{await S.dl.save({filename:'Cotisations '+year+'.csv',data:'\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n')});}catch(e){if(!e||e.code!=='declined')toast("Le téléchargement n'a pas pu aboutir.");}
+}
+function viewImpots(){
+  if(!S.impYear)S.impYear=new Date().getFullYear();
+  const y=S.impYear,ps=impPeriods(y),sum=f=>r2(ps.reduce((t,p)=>t+f(p),0));
+  const past=ps.filter(p=>p.etat!=='encours');
+  const enc=sum(p=>p.base),due=r2(past.filter(p=>p.etat!=='paye').reduce((t,p)=>t+p.t,0)),paid=sum(p=>p.etat==='paye'?(p.rec.montantPaye?toNum(p.rec.montantPaye):p.t):0);
+  const sel=h('select',{id:'ip-year','aria-label':'Année',style:'width:auto;min-width:110px'},[y+1,y,y-1,y-2].filter((v,i,a)=>v<=new Date().getFullYear()+1||v===y).map(v=>h('option',{value:String(v)},String(v))));
+  sel.value=String(y);sel.addEventListener('change',()=>{S.impYear=+sel.value;render();});
+  const stat=(b,l)=>h('div',{class:'card stat'},h('b',{},b),h('span',{},l));
+  return h('main',{class:'wrap'},topbar(true),statusNotice(),
+    h('div',{class:'headrow'},h('div',{},h('h1',{},'Impôts et URSSAF'),h('p',{class:'muted small'},'Micro-entreprise BNC. Les montants sont des estimations : seul le calcul de l’URSSAF fait foi.')),sel),
+    h('div',{class:'toolbar'},h('button',{type:'button',class:'btn',disabled:!S.db,onclick:impReglages},'Réglages et taux'),S.dl?h('button',{type:'button',class:'btn',onclick:()=>impCsv(y)},'Exporter (CSV)'):null),
+    h('div',{class:'stats'},stat(eur(enc),'Encaissé et prévu en '+y),stat(eur(sum(p=>p.t)),'Cotisations et impôt estimés'),stat(eur(paid),'Noté comme payé'),stat(eur(due),'Périodes terminées non payées')),
+    h('p',{class:'small muted',style:'margin:10px 0'},'Plafond micro-BNC : '+eur(83600)+' par an, soit '+Math.round(enc/836)+' % utilisé.'),
+    h('div',{class:'list'},ps.map(p=>h('button',{type:'button',class:'line imp-row',disabled:!S.db,onclick:()=>impForm(p)},
+      h('div',{},h('b',{},p.label),h('span',{class:'small muted'},'Encaissé '+eur(p.base)+(p.saisi?'':' d’après les sessions')+(p.sans&&!p.saisi?', '+p.sans+' session'+(p.sans>1?'s':'')+' sans montant':''))),
+      h('div',{class:'imp-r'},h('b',{},eur(p.t)),h('span',{class:'pill '+IMPET[p.etat][1]},IMPET[p.etat][0]))))));
+}
+function impCard(){
+  const y=new Date().getFullYear();
+  const p=impPeriods(y-1).concat(impPeriods(y)).find(x=>x.etat==='adeclarer');
+  if(!p)return null;
+  return h('div',{class:'card'},h('h3',{},'À déclarer à l’URSSAF'),
+    h('button',{type:'button',class:'line',onclick:()=>impForm(p)},h('b',{},p.label+' : '+(p.t?eur(p.t):'montant à saisir')),h('span',{},'avant le '+fmt(p.limite,{day:'numeric',month:'short'}))),
+    p.sans&&!p.saisi?h('p',{class:'small muted'},p.sans+' session'+(p.sans>1?'s':'')+' sans montant sur la période.'):null);
+}
+/* ---------- Import depuis Google Agenda ---------- */
+const agTxt=x=>String(x||'').replace(/&#39;/g,'’').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').replace(/\u00a0/g,' ');
+function agParse(e){
+  const sum=agTxt(e.summary).trim(),desc=agTxt(e.description),a=e.start||{},b=e.end||{};
+  const rs=String(a.dateTime||a.date||''),re=String(b.dateTime||b.date||'');
+  if(!rs||e.status==='cancelled')return null;
+  const debut=rs.slice(0,10);let fin=(re||rs).slice(0,10);
+  if(fin>debut&&(!b.dateTime||re.slice(11,16)==='00:00')){const d=parseD(fin);d.setDate(d.getDate()-1);fin=iso(d);}
+  const get=r=>((desc.match(r)||[])[1]||'').trim();
+  const brut=get(/Titre:[ \t]*([^\n]*)/),ville=get(/Ville:[ \t]*([^|\n]*)/),nb=parseInt(get(/Nb personnes rattach\S*:[ \t]*(\d+)/),10)||0;
+  const parts=sum.split('|').map(x=>x.trim()),st=/^confirm/i.test(parts[0])?'ok':/^option(\s*\||$)/i.test(sum)?'option':'autre';
+  const entreprise=st!=='autre'&&parts[2]&&!/^\d+$/.test(parts[2])?parts[2]:'';
+  let jours=weekdaysBetween(debut,fin);if(!jours.length)jours=[debut];
+  const half=debut===fin&&a.dateTime&&(rs.slice(11,16)==='12:00'?'après-midi':re.slice(11,16)==='12:00'?'matin':'');
+  const heures=jours.length*7-(a.dateTime&&rs.slice(11,16)==='12:00'?3.5:0)-(b.dateTime&&re.slice(11,16)==='12:00'?3.5:0);
+  const titre=(brut.replace(/\s*\((\d+h\d*|\d+([.,]\d+)?)\)\s*$/,'').trim()||sum||'Réservation')+(half?' ('+half+')':'');
+  return {id:e.id,st:brut?st:'autre',titre,entreprise,ville,debut,fin,jours,heures:String(Math.round(heures*10)/10).replace('.',','),nb,sum};
+}
+async function agFetch(from,to){
+  const out=[];let token,n=0;
+  do{
+    const input={startTime:from+'T00:00:00',endTime:to+'T23:59:59',orderBy:'startTime',pageSize:250};if(token)input.pageToken=token;
+    const r=await S.mcp.callTool('Google Calendar','list_events',input);
+    let p=r&&r.payload;if(typeof p==='string')p=JSON.parse(p);
+    if(!p||typeof p!=='object')throw new Error('réponse illisible');
+    out.push(...(p.events||[]));token=p.nextPageToken;
+  }while(token&&++n<10);
+  return out.map(agParse).filter(Boolean);
+}
+function agendaModal(){
+  const t=new Date(),conf=S.settings.find(x=>x.id==='agenda')||{};
+  const iFrom=h('input',{type:'date',id:'ag-du',value:iso(new Date(t.getFullYear(),t.getMonth(),1))}),iTo=h('input',{type:'date',id:'ag-au',value:iso(new Date(t.getFullYear(),t.getMonth()+6,t.getDate()))});
+  const iOrg=h('input',{type:'text',id:'ag-org',value:conf.organisme||'',placeholder:'Nom de l’organisme qui vous sous-traite'});
+  const box=h('div',{class:'grid'}),msg=h('p',{class:'small',role:'status'});
+  const go_=h('button',{type:'button',class:'btn primary',disabled:true},'Créer les sessions');
+  let rows=[];
+  const count=()=>{const n=rows.filter(r=>r.cb.checked).length;go_.disabled=!n;go_.textContent=n?'Importer '+n+' réservation'+(n>1?'s':''):'Importer';};
+  async function load(){
+    rows=[];box.replaceChildren();count();msg.textContent='Lecture de votre agenda…';
+    let ev;try{ev=await agFetch(iFrom.value,iTo.value);}catch(x){msg.textContent='Agenda illisible : '+((x&&x.message)||'erreur inconnue')+'. Vérifiez l’adresse secrète et votre connexion internet.';return;}
+    let done=0;const groups={ok:[],option:[],autre:[]};
+    ev.forEach(r=>{
+      const ex=S.sessions.find(s=>s.agendaId===r.id);
+      if(ex&&ex.debut===r.debut&&ex.fin===r.fin){done++;return;}
+      const same=!ex&&S.sessions.find(s=>s.debut===r.debut&&!s.agendaId);
+      const cb=h('input',{type:'checkbox',class:'pcb','aria-label':r.titre+' '+dShort(r.debut)});
+      cb.checked=!same&&(ex?true:r.st==='ok');cb.addEventListener('change',count);
+      rows.push({r,ex,cb});
+      groups[r.st].push(h('label',{class:'agrow'},cb,h('span',{},h('b',{},r.titre+(r.entreprise?' : '+r.entreprise:'')),
+        h('span',{class:'small muted'},dShort(r.debut)+(r.fin!==r.debut?' au '+dShort(r.fin):'')+(r.ville?', '+r.ville:'')),
+        ex?h('span',{class:'small',style:'color:var(--warn)'},'Dates modifiées dans l’agenda : la session sera mise à jour'):same?h('span',{class:'small',style:'color:var(--warn)'},'Vous avez déjà une session ce jour-là : « '+(same.titre||'')+' »'):null)));
+    });
+    [['ok','Confirmées'],['option','Options (à confirmer)']].forEach(([k,l])=>{if(groups[k].length)box.append(h('h3',{},l+' ('+groups[k].length+')'),...groups[k]);});
+    if(groups.autre.length)box.append(h('details',{},h('summary',{},'Autres évènements de l’agenda ('+groups.autre.length+')'),h('div',{class:'grid',style:'margin-top:8px'},groups.autre)));
+    const ids=new Set(ev.map(r=>r.id)),parties=S.sessions.filter(s=>s.agendaId&&s.debut>=iFrom.value&&s.debut<=iTo.value&&!ids.has(s.agendaId));
+    if(parties.length)box.prepend(h('div',{class:'notice'},h('b',{},'Plus dans l’agenda, à vérifier : '),parties.map(s=>dShort(s.debut)+' '+(s.titre||'')).join(' ; ')));
+    msg.textContent=rows.length?(done?done+' réservation(s) déjà importée(s).':''):(done?'Tout est déjà importé sur cette période.':'Aucun évènement sur cette période.');count();
+  }
+  const iUrl=h('input',{type:'password',id:'ag-url',autocomplete:'off',placeholder:'https://calendar.google.com/calendar/ical/…'}),urlMsg=h('p',{class:'small',role:'status'});
+  const urlBox=h('details',{},h('summary',{},'Connexion à mon agenda Google'),h('div',{class:'grid',style:'margin-top:8px'},
+    field('Adresse secrète au format iCal',iUrl,'Dans Google Agenda sur ordinateur : Paramètres, cliquez sur votre agenda, « Intégrer l’agenda », puis copiez « Adresse secrète au format iCal ». Ne la communiquez à personne.','ag-url'),
+    h('button',{type:'button',class:'btn',onclick:async()=>{const r=await window.jhDesk.agenda.set(iUrl.value);if(r.error){urlMsg.textContent=r.error;return;}iUrl.value='';urlMsg.textContent='Adresse enregistrée sur cet ordinateur.';load();}},'Enregistrer l’adresse'),urlMsg));
+  window.jhDesk.agenda.status().then(r=>{if(!r.set)urlBox.open=true;});
+  go_.addEventListener('click',async()=>{
+    go_.disabled=true;const org=iOrg.value.trim();let n=0;
+    try{
+      await put('settings/agenda',{organisme:org});
+      for(const x of rows.filter(r=>r.cb.checked)){
+        const r=x.r;
+        if(x.ex){await put('sessions/'+x.ex.id,Object.assign(without(x.ex),{debut:r.debut,fin:r.fin,jours:r.jours,updatedAt:Date.now()}));}
+        else await put('sessions/'+uid(),{titre:r.titre+(r.entreprise?' : '+r.entreprise:''),client:org||r.entreprise,lieu:r.ville,formateur:cfg().formateur||'',debut:r.debut,fin:r.fin,jours:r.jours,
+          hm:cfg().hm||'8h30 - 12h00',ha:cfg().ha||'13h30 - 17h30',heures:r.heures,objectifs:'',of:'',nda:'',montant:'',soustraitance:true,nbStagiaires:r.nb||'',agendaId:r.id,createdAt:Date.now(),updatedAt:Date.now()});
+        n++;
+      }
+      document.querySelector('.sheet .x')?.click();toast(n+' session'+(n>1?'s':'')+' importée'+(n>1?'s':''));
+    }catch(x){msg.textContent='Enregistrement interrompu après '+n+' session(s). Relancez l’import.';go_.disabled=false;}
+  });
+  iFrom.addEventListener('change',load);iTo.addEventListener('change',load);
+  modal('Mettre à jour depuis mon agenda',h('div',{class:'grid'},
+    h('div',{class:'two'},field('Du',iFrom,null,'ag-du'),field('Au',iTo,null,'ag-au')),
+    field('Organisme donneur d’ordre',iOrg,'Facultatif : devient le client des sessions. Sinon, le nom de l’entreprise formée est utilisé.','ag-org'),
+    urlBox,msg,box,h('div',{class:'actions'},go_)));
+  load();
+}
+const agBtn=cls=>S.mcp&&window.jhDesk&&window.jhDesk.agenda?h('button',{type:'button',class:'btn '+(cls||''),disabled:!S.db||!S.loaded.sessions,onclick:agendaModal},'Agenda : mettre à jour'):null;
+/* ---------- Copie de sauvegarde dans un dossier Google Drive ---------- */
+async function driveSave(){
+  const data={};COLS.forEach(c=>{data[c]={};S[c].forEach(x=>{data[c][x.id]=without(x);});});
+  const t=new Date(),name='Sauvegarde JHFormation '+todayIso()+' '+pad2(t.getHours())+'h'+pad2(t.getMinutes())+'.json';
+  try{const r=await window.jhDesk.drive(name,JSON.stringify({format:'jh-sauvegarde',v:1,date:todayIso(),data}));
+    if(r.error)toast(r.error);else if(!r.canceled)toast('Sauvegarde copiée : '+r.path);}
+  catch(e){toast("La sauvegarde n'a pas pu aboutir.");}
+}
+const driveBtn=()=>window.jhDesk&&window.jhDesk.drive?h('button',{type:'button',class:'btn',disabled:!S.db||!S.loaded.sessions,onclick:driveSave},'Sauvegarder dans mon Drive'):null;
 /* ---- PDF ---- */
 function pdfKit(doc,s,title,sub){
   const W=210,H=297,M=15,k={y:0,W,H,M};

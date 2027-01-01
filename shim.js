@@ -37,10 +37,17 @@
       return ipc.save(o.filename, o.data);
     }
   };
-  window.jhDesk = { relay: ipc.relay, openFolder: ipc.folder, update: ipc.upd };
+  window.jhDesk = { relay: ipc.relay, openFolder: ipc.folder, update: ipc.upd, agenda: ipc.agenda, drive: ipc.drive };
+  var mcp = { callTool: function (server, tool, input) {
+    return ipc.agenda.events(input.startTime, input.endTime).then(function (r) {
+      if (r.error) throw new Error(r.error);
+      return { payload: r };
+    });
+  } };
   window.claude = { use: function (n) {
     if (n === 'db') return Promise.resolve(db);
     if (n === 'downloads') return Promise.resolve(dl);
+    if (n === 'mcp') return Promise.resolve(mcp);
     return Promise.reject(new Error('Capacité indisponible : ' + n));
   } };
 })();

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, Menu, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, dialog, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -84,6 +84,124 @@ function uniquePath(dir, name) {
   return p;
 }
 
+/* ---------- Lecture du format iCal ---------- */
+const p2 = n => String(n).padStart(2, '0');
+const parisFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const icsText = s => String(s || '').replace(/\\([nN,;\\])/g, (m, c) => (c === 'n' || c === 'N' ? '\n' : c));
+// Renvoie l'heure de Paris sous forme "mural" : millisecondes UTC portant la date et l'heure locales.
+function icsWhen(v) {
+  const m = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z)?)?$/.exec(v || '');
+  if (!m) return null;
+  let t = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+  if (m[7]) t = Date.parse(parisFmt.format(new Date(t)).replace(' ', 'T') + ':00Z');
+  return { t, day: !m[4] };
+}
+const icsDay = t => new Date(t).toISOString().slice(0, 10);
+const icsOut = (t, day) => (day ? { date: icsDay(t) } : { dateTime: new Date(t).toISOString().slice(0, 19) });
+function icsStamp(t, day) {
+  if (day) return icsDay(t).replace(/-/g, '');
+  let u = t; // heure de Paris -> UTC, comme les identifiants d'occurrence de Google
+  for (let i = 0; i < 2; i++) u = t - (Date.parse(parisFmt.format(new Date(u)).replace(' ', 'T') + ':00Z') - u);
+  return new Date(u).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+}
+function icsRepeat(rule, start, last) {
+  const r = {}; rule.split(';').forEach(x => { const [k, v] = x.split('='); r[k] = v; });
+  if (r.FREQ !== 'DAILY' && r.FREQ !== 'WEEKLY') return [start];
+  const step = +r.INTERVAL || 1, codes = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  const days = r.BYDAY ? r.BYDAY.split(',').map(d => codes.indexOf(d.slice(-2))) : [new Date(start).getUTCDay()];
+  const until = r.UNTIL ? icsWhen(r.UNTIL).t + (r.UNTIL.length === 8 ? 86399999 : 0) : Infinity;
+  const count = +r.COUNT || Infinity, out = [], D = 86400000;
+  const monday = start - ((new Date(start).getUTCDay() + 6) % 7) * D;
+  for (let t = start, n = 0, i = 0; i < 4000 && n < count && t <= until && t <= last; i++, t += D) {
+    const ok = r.FREQ === 'DAILY'
+      ? Math.round((t - start) / D) % step === 0 && (!r.BYDAY || days.includes(new Date(t).getUTCDay()))
+      : days.includes(new Date(t).getUTCDay()) && Math.floor((t - monday) / (7 * D)) % step === 0;
+    if (ok) { out.push(t); n++; }
+  }
+  return out;
+}
+function icsEvents(txt, from, to) {
+  const lines = txt.replace(/\r/g, '').replace(/\n[ \t]/g, '').split('\n');
+  const evs = []; let cur = null, sub = 0;
+  for (const l of lines) {
+    if (l === 'BEGIN:VEVENT') { cur = { ex: [] }; sub = 0; continue; }
+    if (!cur) continue;
+    if (l === 'END:VEVENT') { evs.push(cur); cur = null; continue; }
+    if (l.startsWith('BEGIN:')) { sub++; continue; }
+    if (l.startsWith('END:')) { sub--; continue; }
+    const i = l.indexOf(':'); if (sub || i < 0) continue;
+    const name = l.slice(0, i).split(';')[0], v = l.slice(i + 1);
+    if (name === 'EXDATE') v.split(',').forEach(x => { const w = icsWhen(x); if (w) cur.ex.push(w.t); });
+    else cur[name] = v;
+  }
+  const moved = new Set(evs.filter(e => e['RECURRENCE-ID']).map(e => e.UID + '|' + (icsWhen(e['RECURRENCE-ID']) || {}).t));
+  const out = [], last = Date.parse(to + 'T23:59:59Z');
+  for (const e of evs) {
+    const a = icsWhen(e.DTSTART); if (!a || !e.UID) continue;
+    const dur = ((icsWhen(e.DTEND) || {}).t || a.t + (a.day ? 86400000 : 0)) - a.t;
+    const id = e.UID.replace(/@google\.com$/, '');
+    const rid = e['RECURRENCE-ID'] && icsWhen(e['RECURRENCE-ID']);
+    const starts = e.RRULE && !rid ? icsRepeat(e.RRULE, a.t, last) : [a.t];
+    for (const s of starts) {
+      if (e.RRULE && !rid && (e.ex.includes(s) || moved.has(e.UID + '|' + s))) continue;
+      const end = s + dur;
+      if (icsDay(s) > to || icsDay(Math.max(s, end - 1)) < from) continue;
+      out.push({
+        id: rid ? id + '_' + icsStamp(rid.t, rid.day) : e.RRULE ? id + '_' + icsStamp(s, a.day) : id,
+        summary: icsText(e.SUMMARY), description: icsText(e.DESCRIPTION), status: String(e.STATUS || '').toLowerCase(),
+        start: icsOut(s, a.day), end: icsOut(end, a.day)
+      });
+    }
+  }
+  return out.sort((x, y) => String(x.start.dateTime || x.start.date).localeCompare(String(y.start.dateTime || y.start.date)));
+}
+
+/* ---------- Agenda Google (adresse secrète iCal) et copie vers Google Drive ---------- */
+const ICAL_RE = /^https:\/\/calendar\.google\.com\/calendar\/ical\/[^/?#\s]+\/private-[0-9a-f]+\/basic\.ics$/;
+const secretFile = () => path.join(app.getPath('userData'), 'agenda.bin');
+function icalUrl() {
+  try {
+    const b = fs.readFileSync(secretFile());
+    return b[0] === 1 ? safeStorage.decryptString(b.subarray(1)) : b.subarray(1).toString('utf8');
+  } catch (e) { return ''; }
+}
+function icalSave(url) {
+  const enc = safeStorage.isEncryptionAvailable();
+  fs.writeFileSync(secretFile(), Buffer.concat([Buffer.from([enc ? 1 : 0]), enc ? safeStorage.encryptString(url) : Buffer.from(url, 'utf8')]));
+}
+function setupExtraIpc() {
+  ipcMain.handle('agenda:status', () => ({ set: !!icalUrl() }));
+  ipcMain.handle('agenda:set', (_e, url) => {
+    url = String(url || '').trim();
+    if (!ICAL_RE.test(url)) return { error: "Ce n'est pas une adresse secrète au format iCal de Google Agenda." };
+    icalSave(url); return { ok: true };
+  });
+  ipcMain.handle('agenda:events', async (_e, from, to) => {
+    const url = icalUrl();
+    if (!url) return { error: "Collez d'abord l'adresse secrète de votre agenda" };
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
+      if (!res.ok) return { error: 'Google a répondu ' + res.status + ' : vérifiez l\'adresse' };
+      const txt = await res.text();
+      if (!txt.includes('BEGIN:VCALENDAR')) return { error: 'Réponse inattendue de Google' };
+      return { events: icsEvents(txt, String(from).slice(0, 10), String(to).slice(0, 10)) };
+    } catch (e) { return { error: 'Connexion à Google impossible' }; }
+  });
+  ipcMain.handle('backup:drive', async (_e, filename, text) => {
+    const memo = path.join(app.getPath('userData'), 'dossier-drive.txt');
+    let dir = ''; try { dir = fs.readFileSync(memo, 'utf8'); } catch (e) { /* première fois */ }
+    if (!dir || !fs.existsSync(dir)) {
+      const r = await dialog.showOpenDialog(BrowserWindow.getAllWindows()[0], { title: 'Choisissez un dossier de votre Google Drive', properties: ['openDirectory', 'createDirectory'] });
+      if (r.canceled || !r.filePaths[0]) return { canceled: true };
+      dir = r.filePaths[0];
+    }
+    try {
+      const p = uniquePath(dir, safeFileName(filename));
+      fs.writeFileSync(p, String(text), 'utf8'); fs.writeFileSync(memo, dir, 'utf8');
+      return { path: p };
+    } catch (e) { return { error: 'Écriture impossible dans ce dossier' }; }
+  });
+}
 
 /* ---------- Mises à jour automatiques (GitHub Releases) ---------- */
 const upd = { state: 'inactive', msg: '', version: '', checking: false };
@@ -219,6 +337,7 @@ if (!lock) { app.quit(); } else {
     try { ensureDirs(); loadStore(); dailyBackup(); }
     catch (e) { dialog.showErrorBox('JHFormation', 'Impossible de préparer le dossier de données :\n' + e.message); app.quit(); return; }
     setupIpc();
+    setupExtraIpc();
     updInit();
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: 'Fichier', submenu: [

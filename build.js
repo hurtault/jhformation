@@ -16,4 +16,10 @@ const csp = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 
 html = html.replace(/<head>/i, m => m + '\n' + csp);
 fs.mkdirSync(path.join(__dirname, 'app'), { recursive: true });
 fs.writeFileSync(path.join(__dirname, 'app', 'index.html'), html);
+// Quiz : écran à projeter (dans le logiciel) et page téléphone (publiée par GitHub Pages depuis docs/).
+const q = f => fs.readFileSync(path.join(__dirname, 'quiz', f), 'utf8');
+const js = s => () => '<script>' + s.replace(/<\/script/gi, '<\\/script') + '</script>';
+fs.writeFileSync(path.join(__dirname, 'app', 'quiz.html'), q('ecran.src.html').replace('<script>/*QR*/</script>', js(fs.readFileSync(path.join(__dirname, 'node_modules', 'qrcode-generator/dist/qrcode.js'), 'utf8'))).replace('<script>/*LIEN*/</script>', js(q('lien.js'))).replace('<script>/*ECRAN*/</script>', js(q('ecran.js'))));
+fs.mkdirSync(path.join(__dirname, 'docs'), { recursive: true });
+fs.writeFileSync(path.join(__dirname, 'docs', 'index.html'), q('tel.src.html').replace('<script>/*LIEN*/</script>', js(q('lien.js'))));
 console.log('app/index.html', (html.length / 1024).toFixed(0), 'Ko');

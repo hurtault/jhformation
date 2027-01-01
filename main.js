@@ -273,6 +273,46 @@ async function openCockpit(change) {
   return { ok: true };
 }
 
+/* ---------- Quiz (QCM projetés, réponses sur téléphone) ---------- */
+let quizWin = null;
+const quizFile = () => path.join(app.getPath('userData'), 'quiz.json');
+function openQuiz() {
+  if (quizWin) { quizWin.focus(); return true; }
+  const win = new BrowserWindow({ width: 1280, height: 860, title: 'Quiz JHFormation', icon: path.join(__dirname, 'icon.png'), backgroundColor: '#25112f', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, backgroundThrottling: false } });
+  win.setMenu(null);
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.on('closed', () => { if (quizWin === win) quizWin = null; });
+  quizWin = win;
+  win.loadFile(path.join(__dirname, 'app', 'quiz.html'));
+  return true;
+}
+function quizValid(z) {
+  return z && typeof z.id === 'string' && typeof z.titre === 'string' && Array.isArray(z.questions) && z.questions.every(q =>
+    q && typeof q.q === 'string' && Array.isArray(q.c) && q.c.length >= 2 && q.c.length <= 4 && q.c.every(c => typeof c === 'string') && Array.isArray(q.ok) && typeof q.t === 'number');
+}
+async function quizImport() {
+  const r = await dialog.showOpenDialog(quizWin || undefined, { title: 'Choisissez « Mes QCM JHFormation.json »', properties: ['openFile'], filters: [{ name: 'QCM', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths[0]) return { canceled: true };
+  let list;
+  try { const d = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')); list = d.type === 'jhf-quiz' && d.quiz; } catch (e) { list = null; }
+  if (!Array.isArray(list) || !list.every(quizValid)) return { error: "Ce fichier n'est pas un fichier de QCM JHFormation." };
+  let manquantes = 0;
+  for (const z of list) for (const q of z.questions) {
+    if (!q.img || /^data:image\//.test(q.img)) continue;
+    // Les images reprises de Kahoot sont copiées sur le PC, pour rester disponibles après résiliation.
+    try {
+      if (!/^https:\/\/media\.kahoot\.it\/[\w-]+$/.test(q.img)) throw new Error('adresse');
+      const res = await fetch(q.img, { signal: AbortSignal.timeout(20000) });
+      const type = String(res.headers.get('content-type') || '').split(';')[0];
+      if (!res.ok || !/^image\/(png|jpeg|gif|webp)$/.test(type)) throw new Error('image');
+      q.img = 'data:' + type + ';base64,' + Buffer.from(await res.arrayBuffer()).toString('base64');
+    } catch (e) { delete q.img; manquantes++; }
+  }
+  return { quiz: list, manquantes };
+}
+
 /* ---------- Mises à jour automatiques (GitHub Releases) ---------- */
 const upd = { state: 'inactive', msg: '', version: '', checking: false };
 let autoUpdater = null, updTimer = null, updAsked = false;
@@ -350,6 +390,21 @@ function setupIpc() {
     const p = uniquePath(DIR_DOCS, name);
     fs.writeFileSync(p, buf);
     shell.openPath(p).catch(() => {});
+    return { path: p };
+  });
+  ipcMain.handle('quiz:open', () => openQuiz());
+  ipcMain.handle('quiz:load', () => { if (!fs.existsSync(quizFile())) return null; return JSON.parse(fs.readFileSync(quizFile(), 'utf8')); });
+  ipcMain.handle('quiz:save', (_e, d) => {
+    if (!d || !Array.isArray(d.quiz) || !Array.isArray(d.resultats)) throw new Error('Données de quiz invalides.');
+    const tmp = quizFile() + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(d), 'utf8'); fs.renameSync(tmp, quizFile());
+    return true;
+  });
+  ipcMain.handle('quiz:import', () => quizImport());
+  ipcMain.handle('quiz:export', (_e, q) => {
+    const p = uniquePath(DIR_DOCS, 'Mes QCM JHFormation.json');
+    fs.writeFileSync(p, JSON.stringify({ type: 'jhf-quiz', version: 1, quiz: q }), 'utf8');
+    shell.showItemInFolder(p);
     return { path: p };
   });
   ipcMain.handle('update:status', () => Object.assign({ current: app.getVersion(), repo: updRepo() }, upd));

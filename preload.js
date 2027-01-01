@@ -14,6 +14,13 @@ contextBridge.exposeInMainWorld('jhIpc', {
     events: (from, to) => ipcRenderer.invoke('agenda:events', from, to),
     file: () => ipcRenderer.invoke('agenda:file')
   },
+  quiz: {
+    open: () => ipcRenderer.invoke('quiz:open'),
+    load: () => ipcRenderer.invoke('quiz:load'),
+    save: d => ipcRenderer.invoke('quiz:save', d),
+    import: () => ipcRenderer.invoke('quiz:import'),
+    export: q => ipcRenderer.invoke('quiz:export', q)
+  },
   cockpit: change => ipcRenderer.invoke('cockpit:open', change),
   drive: (filename, text) => ipcRenderer.invoke('backup:drive', filename, text),
   upd: {

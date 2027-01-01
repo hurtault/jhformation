@@ -3065,7 +3065,7 @@ function agendaModal(){
   const count=()=>{const n=rows.filter(r=>r.cb.checked).length;go_.disabled=!n;go_.textContent=n?'Importer '+n+' réservation'+(n>1?'s':''):'Importer';};
   async function load(){
     rows=[];box.replaceChildren();count();msg.textContent='Lecture de votre agenda…';
-    let ev;try{ev=await agFetch(iFrom.value,iTo.value);}catch(x){msg.textContent='Agenda illisible : '+((x&&x.message)||'erreur inconnue')+'. Vérifiez l’adresse secrète et votre connexion internet.';return;}
+    let ev;try{ev=await agFetch(iFrom.value,iTo.value);}catch(x){msg.textContent='Agenda illisible : '+((x&&x.message)||'erreur inconnue')+'. ';return;}
     let done=0;const groups={ok:[],option:[],autre:[]};
     ev.forEach(r=>{
       const ex=S.sessions.find(s=>s.agendaId===r.id);
@@ -3085,10 +3085,10 @@ function agendaModal(){
     msg.textContent=rows.length?(done?done+' réservation(s) déjà importée(s).':''):(done?'Tout est déjà importé sur cette période.':'Aucun évènement sur cette période.');count();
   }
   const iUrl=h('input',{type:'password',id:'ag-url',autocomplete:'off',placeholder:'https://calendar.google.com/calendar/ical/…'}),urlMsg=h('p',{class:'small',role:'status'});
-  const urlBox=h('details',{},h('summary',{},'Connexion à mon agenda Google'),h('div',{class:'grid',style:'margin-top:8px'},
+  const urlBox=h('details',{},h('summary',{},'Ou : mise à jour directe avec l’adresse secrète'),h('div',{class:'grid',style:'margin-top:8px'},
     field('Adresse secrète au format iCal',iUrl,'Dans Google Agenda sur ordinateur : Paramètres, cliquez sur votre agenda, « Intégrer l’agenda », puis copiez « Adresse secrète au format iCal ». Ne la communiquez à personne.','ag-url'),
     h('button',{type:'button',class:'btn',onclick:async()=>{const r=await window.jhDesk.agenda.set(iUrl.value);if(r.error){urlMsg.textContent=r.error;return;}iUrl.value='';urlMsg.textContent='Adresse enregistrée sur cet ordinateur.';load();}},'Enregistrer l’adresse'),urlMsg));
-  window.jhDesk.agenda.status().then(r=>{if(!r.set)urlBox.open=true;});
+  window.jhDesk.agenda.status();
   go_.addEventListener('click',async()=>{
     go_.disabled=true;const org=iOrg.value.trim();let n=0;
     try{
@@ -3107,6 +3107,8 @@ function agendaModal(){
   modal('Mettre à jour depuis mon agenda',h('div',{class:'grid'},
     h('div',{class:'two'},field('Du',iFrom,null,'ag-du'),field('Au',iTo,null,'ag-au')),
     field('Organisme donneur d’ordre',iOrg,'Facultatif : devient le client des sessions. Sinon, le nom de l’entreprise formée est utilisé.','ag-org'),
+    h('div',{class:'grid'},h('button',{type:'button',class:'btn',onclick:async()=>{const r=await window.jhDesk.agenda.file();if(r.canceled)return;if(r.error){msg.textContent=r.error;return;}urlBox.open=false;load();}},'Choisir le fichier exporté (.zip ou .ics)'),
+      h('p',{class:'small muted'},'Dans Google Agenda sur ordinateur : Paramètres, « Importer et exporter », puis « Exporter ». Choisissez ici le fichier téléchargé.')),
     urlBox,msg,box,h('div',{class:'actions'},go_)));
   load();
 }

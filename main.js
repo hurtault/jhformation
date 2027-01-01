@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, shell, Menu, dialog, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const REPO_RE = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
 const RELAY_RE = /^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[\w-]+\/exec$/;
@@ -169,22 +170,54 @@ function icalSave(url) {
   const enc = safeStorage.isEncryptionAvailable();
   fs.writeFileSync(secretFile(), Buffer.concat([Buffer.from([enc ? 1 : 0]), enc ? safeStorage.encryptString(url) : Buffer.from(url, 'utf8')]));
 }
+// Fichier exporté depuis Google Agenda (.ics, ou .zip qui en contient) : gardé en mémoire le temps de l'import.
+let fileText = '';
+function readExport(file) {
+  const b = fs.readFileSync(file);
+  if (b.length > 50e6) throw new Error('trop gros');
+  if (b.readUInt32LE(0) !== 0x04034b50) return b.toString('utf8');
+  let end = b.length - 22;
+  while (end >= 0 && b.readUInt32LE(end) !== 0x06054b50) end--;
+  let p = b.readUInt32LE(end + 16), out = '';
+  for (let n = b.readUInt16LE(end + 10); n > 0; n--) {
+    const method = b.readUInt16LE(p + 10), size = b.readUInt32LE(p + 20), nameLen = b.readUInt16LE(p + 28), at = b.readUInt32LE(p + 42);
+    const name = b.toString('utf8', p + 46, p + 46 + nameLen);
+    p += 46 + nameLen + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
+    if (!/\.ics$/i.test(name)) continue;
+    const start = at + 30 + b.readUInt16LE(at + 26) + b.readUInt16LE(at + 28);
+    const raw = b.subarray(start, start + size);
+    out += (method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: 50e6 }) : raw).toString('utf8') + '\n';
+  }
+  return out;
+}
 function setupExtraIpc() {
-  ipcMain.handle('agenda:status', () => ({ set: !!icalUrl() }));
+  ipcMain.handle('agenda:status', () => { fileText = ''; return { set: !!icalUrl() }; });
+  ipcMain.handle('agenda:file', async () => {
+    const r = await dialog.showOpenDialog(BrowserWindow.getAllWindows()[0], { title: 'Fichier exporté depuis Google Agenda', properties: ['openFile'], filters: [{ name: 'Agenda (.zip, .ics)', extensions: ['zip', 'ics'] }] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    try {
+      const t = readExport(r.filePaths[0]);
+      if (!t.includes('BEGIN:VCALENDAR')) return { error: "Ce fichier ne contient pas d'agenda." };
+      fileText = t; return { ok: true, name: path.basename(r.filePaths[0]) };
+    } catch (e) { return { error: 'Fichier illisible.' }; }
+  });
   ipcMain.handle('agenda:set', (_e, url) => {
     url = String(url || '').trim();
+    fileText = '';
     if (!ICAL_RE.test(url)) return { error: "Ce n'est pas une adresse secrète au format iCal de Google Agenda." };
     icalSave(url); return { ok: true };
   });
   ipcMain.handle('agenda:events', async (_e, from, to) => {
+    const range = [String(from).slice(0, 10), String(to).slice(0, 10)];
+    if (fileText) return { events: icsEvents(fileText, ...range) };
     const url = icalUrl();
-    if (!url) return { error: "Collez d'abord l'adresse secrète de votre agenda" };
+    if (!url) return { error: "Choisissez d'abord le fichier exporté depuis Google Agenda" };
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
       if (!res.ok) return { error: 'Google a répondu ' + res.status + ' : vérifiez l\'adresse' };
       const txt = await res.text();
       if (!txt.includes('BEGIN:VCALENDAR')) return { error: 'Réponse inattendue de Google' };
-      return { events: icsEvents(txt, String(from).slice(0, 10), String(to).slice(0, 10)) };
+      return { events: icsEvents(txt, ...range) };
     } catch (e) { return { error: 'Connexion à Google impossible' }; }
   });
   ipcMain.handle('backup:drive', async (_e, filename, text) => {
